@@ -82,3 +82,11 @@ Desktop.ini
 *.zip
 *.tar.gz
 !.mvn/wrapper/maven-wrapper.jar
+
+### LOCAL DEMO / UPLOADS ###
+.jdk
+certificate.db
+*.pdf
+uploads/
+*.py
+*.csv

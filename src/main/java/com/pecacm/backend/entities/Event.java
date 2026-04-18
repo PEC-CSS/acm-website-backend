@@ -56,6 +56,7 @@ public class Event {
     @Column(name = "ended")
     private boolean ended = false;
 
+<<<<<<< HEAD
     /* Nullable for rows created before this column existed, see getEffectiveStatus() */
     @JsonIgnore
     @Enumerated(EnumType.STRING)
@@ -122,4 +123,8 @@ public class Event {
         if (startDate != null && !startDate.isAfter(LocalDateTime.now())) return EventStatus.ONGOING;
         return EventStatus.UPCOMING;
     }
+    @JsonIgnore
+    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @JoinColumn(name = "template_id")
+    private Template template;
 }
