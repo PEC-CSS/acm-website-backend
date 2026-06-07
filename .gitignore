@@ -90,3 +90,11 @@ certificate.db
 uploads/
 *.py
 *.csv
+
+### LOCAL DEMO / UPLOADS ###
+.jdk
+certificate.db
+*.pdf
+uploads/
+*.py
+*.csv
