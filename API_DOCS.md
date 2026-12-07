@@ -133,25 +133,170 @@ Register new users to the platform
 
 ## Events
 
+"Public" means no token is needed. "Member+" is any logged-in user; "EB+" is ExecutiveBody, Core or Admin; "Core+" is Core or Admin.
+
+### Event object
+
+Returned by every `/events` read, create and update endpoint.
+
+```json
+{
+  "id": 1,
+  "title": "Hackathon",
+  "branch": "DEVELOPMENT",
+  "startDate": "2030-01-01T10:00:00",
+  "endDate": "2030-01-02T10:00:00",
+  "description": null,
+  "relatedLink": "",
+  "venue": "L-26",
+  "ended": false,
+  "status": "UPCOMING",
+  "participantCount": 40,
+  "attendanceSheetLink": null,
+  "coverImageUrl": "https://res.cloudinary.com/...",
+  "images": [{"id": 1, "imageUrl": "https://res.cloudinary.com/...", "isCover": true, "displayOrder": 0}],
+  "resources": [{"id": 1, "title": "Slides", "url": "https://example.com", "type": "SLIDE"}],
+  "subgroups": [{"id": 2, "name": "DEV", "description": null, "logoUrl": null}],
+  "organizers": [{"id": 3, "name": "Name", "dp": null}],
+  "presenters": []
+}
+```
+
+- `status` is one of `UPCOMING`, `ONGOING`, `COMPLETED`, `CANCELLED`. `UPCOMING`/`ONGOING` follow `startDate` unless the event was manually set to `ONGOING`.
+- `attendanceSheetLink` is `null` for anyone below EB.
+
 ### Create Event
+
+| Method | URL | Auth |
+| :--- | :--- | :--- |
+| POST | `/events` | EB+ |
+
+```json
+{
+  "title": "Hackathon",
+  "branch": "DEVELOPMENT",
+  "startDate": "2030-01-01T10:00:00",
+  "endDate": "2030-01-02T10:00:00",
+  "description": "Optional",
+  "relatedLink": "https://example.com",
+  "venue": "L-26",
+  "status": "UPCOMING",
+  "participantCount": 40,
+  "attendanceSheetLink": "https://example.com/sheet",
+  "organizerIds": [3],
+  "presenterIds": [4],
+  "subgroupIds": [2]
+}
+```
+
+Only `title` is mandatory. `status` cannot be `COMPLETED`; use End Event. Returns `201` with the event, or `400` for invalid values or unknown ids.
 
 ### Update Event
 
+| Method | URL | Auth |
+| :--- | :--- | :--- |
+| PUT | `/events/{eventId}` | EB+ |
+
+Same body as Create Event. `title`, `branch`, `startDate`, `endDate`, `description`, `relatedLink` and `venue` are replaced. `status`, `participantCount`, `attendanceSheetLink` and the id lists are left unchanged when omitted; send `[]` to clear a list, or `""` to clear the link. `ended` cannot be set here.
+
 ### Delete Event
+
+| Method | URL | Auth |
+| :--- | :--- | :--- |
+| DELETE | `/events/{eventId}` | Core+ |
+
+Also removes the event's images, resources, review and comments. Returns `400` if the event cannot be deleted, for example when XP has already been awarded for it.
 
 ### End Event
 
+| Method | URL | Auth |
+| :--- | :--- | :--- |
+| POST | `/events/{eventId}/end`, `/events/{eventId}/end/sid` | Core+ |
+
+Awards XP and sets `status` to `COMPLETED`. Cancelled events cannot be ended.
+
 ### Get all events
+
+| Method | URL | Auth |
+| :--- | :--- | :--- |
+| GET | `/events?eventsFrom=&eventsTill=&subgroupId=&offset=&pageSize=` | Public |
+
+All parameters are optional.
 
 ### Get ongoing events
 
+| Method | URL | Auth |
+| :--- | :--- | :--- |
+| GET | `/events/ongoing?offset=&pageSize=` | Public |
+
+Events that have not ended and are not cancelled.
+
 ### Get single event
+
+| Method | URL | Auth |
+| :--- | :--- | :--- |
+| GET | `/events/{eventId}` | Public |
 
 ### Get events by branch
 
+| Method | URL | Auth |
+| :--- | :--- | :--- |
+| GET | `/events/branches/{branch}?offset=&pageSize=` | Public |
+
 ### Get Event by role
 
+| Method | URL | Auth |
+| :--- | :--- | :--- |
+| GET | `/events/{eventId}/user?role=&offset=&pageSize=` | Member+ |
+
 ### Get next event
+
+| Method | URL | Auth |
+| :--- | :--- | :--- |
+| GET | `/events/next?date=YYYY-MM-DD` | Public |
+
+### Search events by title
+
+| Method | URL | Auth |
+| :--- | :--- | :--- |
+| GET | `/events/search/pattern?query=` | Member+ |
+
+## Subgroups
+
+| Method | URL | Auth | Notes |
+| :--- | :--- | :--- | :--- |
+| GET | `/subgroups` | Member+ | Seeded with ML, DEV, CYBER, CP, ACM SOCIALS, WIT |
+| POST | `/subgroups` | Core+ | Body `{"name", "description", "logoUrl"}`; only `name` is mandatory. `409` if the name exists |
+
+## Event Images and Resources
+
+Image uploads need the `CLOUDINARY_URL` environment variable.
+
+| Method | URL | Auth | Notes |
+| :--- | :--- | :--- | :--- |
+| POST | `/events/{eventId}/images` | EB+ | `multipart/form-data`: `file` (JPEG, PNG, WEBP or GIF, max 10 MB), optional `isCover`, `displayOrder`. The first image becomes the cover. `413` too large, `502` upload failed, `503` not configured |
+| DELETE | `/events/{eventId}/images/{imageId}` | EB+ | If the cover is deleted, the next image becomes the cover |
+| PATCH | `/events/{eventId}/images/{imageId}/cover` | EB+ | Makes this image the cover |
+| POST | `/events/{eventId}/resources` | EB+ | Body `{"title", "url", "type"}`; `type` is `LINK`, `DOC`, `SLIDE` or `OTHER` (default) |
+
+## Post-Event Review
+
+One per event.
+
+| Method | URL | Auth | Notes |
+| :--- | :--- | :--- | :--- |
+| GET | `/events/{eventId}/review` | Member+ | `404` if there is none |
+| POST | `/events/{eventId}/review` | Core+ | Body `{"wentWell", "problemsFaced", "improvements", "generalNotes"}`. `409` if one exists |
+| PUT | `/events/{eventId}/review` | Core+ | Replaces all four fields |
+
+## Event Comments
+
+| Method | URL | Auth | Notes |
+| :--- | :--- | :--- | :--- |
+| GET | `/events/{eventId}/comments?offset=&pageSize=` | Member+ | Oldest first; `offset` is a page number |
+| POST | `/events/{eventId}/comments` | Member+ | Body `{"content"}`, max 2000 characters |
+| PUT | `/events/{eventId}/comments/{commentId}` | Author only | |
+| DELETE | `/events/{eventId}/comments/{commentId}` | Author or EB+ | |
 
 ## Attendance
 

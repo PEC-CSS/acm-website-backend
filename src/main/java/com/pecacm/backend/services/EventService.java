@@ -5,16 +5,24 @@ import com.pecacm.backend.entities.Transaction;
 import com.pecacm.backend.entities.User;
 import com.pecacm.backend.enums.Branch;
 import com.pecacm.backend.enums.EventRole;
+import com.pecacm.backend.enums.EventStatus;
 import com.pecacm.backend.exception.AcmException;
 import com.pecacm.backend.model.EndEventDetails;
 import com.pecacm.backend.model.EndEventSidDetails;
+import com.pecacm.backend.model.EventRequest;
+import com.pecacm.backend.repository.EventImageRepository;
 import com.pecacm.backend.repository.EventRepository;
+import com.pecacm.backend.repository.SubgroupRepository;
 import com.pecacm.backend.repository.TransactionRepository;
 import com.pecacm.backend.repository.UserRepository;
 import com.pecacm.backend.response.EventAttendeesResponse;
+import com.pecacm.backend.response.EventResponse;
 import com.pecacm.backend.response.EventUserDetails;
+import com.pecacm.backend.util.RequestUtils;
+import com.pecacm.backend.util.SecurityUtils;
 import jakarta.transaction.Transactional;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.util.Pair;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,9 +30,10 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class EventService {
@@ -33,27 +42,41 @@ public class EventService {
     private final UserRepository userRepository;
     private final TransactionRepository transactionRepository;
     private final SupportService supportService;
+    private final SubgroupRepository subgroupRepository;
+    private final EventImageRepository eventImageRepository;
+    private final CloudinaryService cloudinaryService;
 
-    public EventService(EventRepository eventRepository, UserRepository userRepository, TransactionRepository transactionRepository, SupportService supportService) {
+    public EventService(EventRepository eventRepository, UserRepository userRepository, TransactionRepository transactionRepository, SupportService supportService,
+                        SubgroupRepository subgroupRepository, EventImageRepository eventImageRepository, CloudinaryService cloudinaryService) {
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
         this.transactionRepository = transactionRepository;
         this.supportService = supportService;
+        this.subgroupRepository = subgroupRepository;
+        this.eventImageRepository = eventImageRepository;
+        this.cloudinaryService = cloudinaryService;
     }
 
     // TODO : change all GET events to pageable repositories
 
-    public List<Event> getEventsBetweenTwoTimestamps(LocalDate eventsFrom, LocalDate eventsTill, Integer offset, Integer pageSize) {
-        return eventRepository
-                .findAllByStartDateGreaterThanEqualAndEndDateLessThanEqual(
-                        eventsFrom.atStartOfDay(),
-                        eventsTill.plusDays(1).atStartOfDay(),
-                        PageRequest.of(offset, pageSize)
-                );
+    @Transactional
+    public List<EventResponse> getEventsBetweenTwoTimestamps(LocalDate eventsFrom, LocalDate eventsTill, Integer subgroupId, Integer offset, Integer pageSize) {
+        LocalDateTime from = eventsFrom.atStartOfDay();
+        LocalDateTime till = eventsTill.plusDays(1).atStartOfDay();
+        PageRequest page = PageRequest.of(offset, pageSize);
+        return toResponses(subgroupId == null
+                ? eventRepository.findAllByStartDateGreaterThanEqualAndEndDateLessThanEqual(from, till, page)
+                : eventRepository.findAllByStartDateGreaterThanEqualAndEndDateLessThanEqualAndSubgroups_Id(from, till, subgroupId, page));
     }
 
-    public List<Event> getOngoingEvents(Integer offset, Integer pageSize) {
-        return eventRepository.findAllByEndedFalse(PageRequest.of(offset, pageSize));
+    @Transactional
+    public List<EventResponse> getOngoingEvents(Integer offset, Integer pageSize) {
+        return toResponses(eventRepository.findOngoing(PageRequest.of(offset, pageSize)));
+    }
+
+    @Transactional
+    public EventResponse getEventResponse(Integer eventId) {
+        return toResponse(getSingleEvent(eventId));
     }
 
     public Event getSingleEvent(Integer eventId) {
@@ -64,8 +87,9 @@ public class EventService {
         return event.get();
     }
 
-    public List<Event> getEventsByBranch(Branch branch, Integer offset, Integer pageSize) {
-        return eventRepository.findByBranch(branch,PageRequest.of(offset,pageSize));
+    @Transactional
+    public List<EventResponse> getEventsByBranch(Branch branch, Integer offset, Integer pageSize) {
+        return toResponses(eventRepository.findByBranch(branch,PageRequest.of(offset,pageSize)));
     }
 
     public EventAttendeesResponse getEventUsersByRole(Integer eventId, EventRole eventRole, PageRequest pageRequest) {
@@ -88,29 +112,96 @@ public class EventService {
         }
     }
 
-    public Event createEvent(Event event) {
-        try {
-            return eventRepository.save(event);
-        } catch (Exception e) {
-            throw new AcmException("Event not created, " + e.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR);
-        }
+    @Transactional
+    public EventResponse createEvent(EventRequest request) {
+        Event event = Event.builder().status(EventStatus.UPCOMING).build();
+        applyRequest(event, request);
+        return toResponse(eventRepository.save(event));
     }
 
-    public Event updateEvent(Event updatedEvent, Integer eventId) {
-        Optional<Event> event = eventRepository.findById(eventId);
-        if (event.isEmpty() || !Objects.equals(event.get().getId(), eventId)) {
-            throw new AcmException("Event cannot be updated", HttpStatus.BAD_REQUEST);
-        }
-        updatedEvent.setId(eventId);
-        return eventRepository.save(updatedEvent);
+    @Transactional
+    public EventResponse updateEvent(EventRequest request, Integer eventId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new AcmException("Event cannot be updated", HttpStatus.BAD_REQUEST));
+        applyRequest(event, request);
+        return toResponse(eventRepository.save(event));
     }
 
+    /* Not @Transactional: constraint violations must surface inside the try block */
     public void deleteEvent(Integer eventId) {
+        List<String> imagePublicIds = eventImageRepository.findPublicIdsByEventId(eventId);
         try {
             eventRepository.deleteById(eventId);
         } catch (Exception ex) {
             throw new AcmException("Event cannot be deleted, eventId=" + eventId, HttpStatus.BAD_REQUEST);
         }
+        imagePublicIds.forEach(cloudinaryService::deleteQuietly);
+    }
+
+    private void applyRequest(Event event, EventRequest request) {
+        event.setTitle(RequestUtils.requireText(request.getTitle(), "title"));
+        event.setBranch(request.getBranch());
+        event.setStartDate(request.getStartDate());
+        event.setEndDate(request.getEndDate());
+        event.setDescription(request.getDescription());
+        event.setRelatedLink(request.getRelatedLink() == null ? "" : request.getRelatedLink());
+        event.setVenue(request.getVenue());
+
+        if (request.getStatus() != null) {
+            // COMPLETED goes hand in hand with "ended", which only the end-event endpoints may set
+            if (event.isEnded() != (request.getStatus() == EventStatus.COMPLETED)) {
+                throw new AcmException(event.isEnded()
+                        ? "Status of an ended event cannot be changed"
+                        : "Use the end event API to complete an event", HttpStatus.BAD_REQUEST);
+            }
+            event.setStatus(request.getStatus());
+        }
+        if (request.getParticipantCount() != null) {
+            if (request.getParticipantCount() < 0) {
+                throw new AcmException("participantCount cannot be negative", HttpStatus.BAD_REQUEST);
+            }
+            event.setParticipantCount(request.getParticipantCount());
+        }
+        if (request.getAttendanceSheetLink() != null) {
+            // an empty string clears the link
+            event.setAttendanceSheetLink(request.getAttendanceSheetLink().isBlank()
+                    ? null
+                    : RequestUtils.requireHttpUrl(request.getAttendanceSheetLink(), "attendanceSheetLink"));
+        }
+        if (request.getOrganizerIds() != null) {
+            replace(event.getOrganizers(), findAll(userRepository, request.getOrganizerIds(), "organizerIds"));
+        }
+        if (request.getPresenterIds() != null) {
+            replace(event.getPresenters(), findAll(userRepository, request.getPresenterIds(), "presenterIds"));
+        }
+        if (request.getSubgroupIds() != null) {
+            replace(event.getSubgroups(), findAll(subgroupRepository, request.getSubgroupIds(), "subgroupIds"));
+        }
+    }
+
+    private static <T> List<T> findAll(JpaRepository<T, Integer> repository, List<Integer> ids, String field) {
+        Set<Integer> uniqueIds = new HashSet<>(ids);
+        if (uniqueIds.contains(null)) {
+            throw new AcmException(field + " cannot contain null", HttpStatus.BAD_REQUEST);
+        }
+        List<T> found = repository.findAllById(uniqueIds);
+        if (found.size() != uniqueIds.size()) {
+            throw new AcmException(field + " contains an unknown id", HttpStatus.BAD_REQUEST);
+        }
+        return found;
+    }
+
+    private static <T> void replace(Set<T> current, List<T> updated) {
+        current.clear();
+        current.addAll(updated);
+    }
+
+    private EventResponse toResponse(Event event) {
+        return EventResponse.from(event, SecurityUtils.isEbOrAbove());
+    }
+
+    private List<EventResponse> toResponses(List<Event> events) {
+        return events.stream().map(this::toResponse).toList();
     }
 
     @Transactional
@@ -121,12 +212,16 @@ public class EventService {
         if (event.isEnded()) {
             throw new AcmException("Event has already ended", HttpStatus.BAD_REQUEST);
         }
+        if (event.getStatus() == EventStatus.CANCELLED) {
+            throw new AcmException("A cancelled event cannot be ended", HttpStatus.BAD_REQUEST);
+        }
 
         updateEventRoles(endEventDetails.getContributors(), EventRole.ORGANIZER, event, endEventDetails);
         updateEventRoles(endEventDetails.getPublicity(), EventRole.PUBLICITY, event, endEventDetails);
         updateEventRoles(endEventDetails.getParticipants(), EventRole.PARTICIPANT, event, endEventDetails);
 
         event.setEnded(true);
+        event.setStatus(EventStatus.COMPLETED);
         eventRepository.save(event);
     }
 
@@ -168,11 +263,14 @@ public class EventService {
     }
 
 
-    public Event getNextEvent(LocalDateTime currDateTime) {
-        return eventRepository.getNearestEvent(currDateTime);
+    @Transactional
+    public EventResponse getNextEvent(LocalDateTime currDateTime) {
+        Event event = eventRepository.getNearestEvent(currDateTime);
+        return event == null ? null : toResponse(event);
     }
 
-    public List<Event> searchEventByPattern(String query) {
-        return eventRepository.findTop5ByTitleContainingIgnoreCase(query);
+    @Transactional
+    public List<EventResponse> searchEventByPattern(String query) {
+        return toResponses(eventRepository.findTop5ByTitleContainingIgnoreCase(query));
     }
 }

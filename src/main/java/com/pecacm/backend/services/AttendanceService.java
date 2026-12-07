@@ -8,6 +8,7 @@ import com.pecacm.backend.entities.User;
 import com.pecacm.backend.enums.AttendanceMethod;
 import com.pecacm.backend.enums.AttendanceSessionStatus;
 import com.pecacm.backend.enums.EventRole;
+import com.pecacm.backend.enums.EventStatus;
 import com.pecacm.backend.exception.AcmException;
 import com.pecacm.backend.model.ManualAttendanceRequest;
 import com.pecacm.backend.model.StartAttendanceSessionRequest;
@@ -77,6 +78,9 @@ public class AttendanceService {
 
         if (event.isEnded()) {
             throw new AcmException("Cannot start attendance session for an ended event", HttpStatus.BAD_REQUEST);
+        }
+        if (event.getStatus() == EventStatus.CANCELLED) {
+            throw new AcmException("Cannot start attendance session for a cancelled event", HttpStatus.BAD_REQUEST);
         }
 
         Optional<AttendanceSession> activeOpt = attendanceSessionRepository
@@ -282,6 +286,10 @@ public class AttendanceService {
             throw new AcmException("Attendance session has expired", HttpStatus.BAD_REQUEST);
         }
 
+        if (session.getEvent().getStatus() == EventStatus.CANCELLED) {
+            throw new AcmException("Cannot mark attendance for a cancelled event", HttpStatus.BAD_REQUEST);
+        }
+
         if (attendanceRecordRepository.existsByEventIdAndUserId(session.getEvent().getId(), currentUser.getId())) {
             throw new AcmException("Attendance already marked for this event", HttpStatus.CONFLICT);
         }
@@ -319,6 +327,9 @@ public class AttendanceService {
 
         if (session.getEvent().isEnded()) {
             throw new AcmException("Cannot mark attendance for an ended event", HttpStatus.BAD_REQUEST);
+        }
+        if (session.getEvent().getStatus() == EventStatus.CANCELLED) {
+            throw new AcmException("Cannot mark attendance for a cancelled event", HttpStatus.BAD_REQUEST);
         }
 
         User targetUser;

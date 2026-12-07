@@ -26,6 +26,7 @@ services:
       - POSTGRESQL_DB_PASSWORD=${POSTGRES_PASSWORD}
       - SMTP_EMAIL=${SMTP_EMAIL}
       - SMTP_PASSWORD=${SMTP_PASSWORD}
+      - CLOUDINARY_URL=${CLOUDINARY_URL:-}
     ports:
       - "8080:8080"
     depends_on:
