@@ -16,7 +16,7 @@ import java.util.Map;
 public class CloudinaryService {
 
     private static final Logger logger = LoggerFactory.getLogger(CloudinaryService.class);
-    private static final String FOLDER = "acm/events";
+    private static final String EVENTS_FOLDER = "acm/events";
 
     /* null when CLOUDINARY_URL is not set, so the rest of the app still starts without it */
     private final Cloudinary cloudinary;
@@ -29,11 +29,15 @@ public class CloudinaryService {
     }
 
     public UploadedImage upload(MultipartFile file) {
+        return upload(file, EVENTS_FOLDER);
+    }
+
+    public UploadedImage upload(MultipartFile file, String folder) {
         if (cloudinary == null) {
             throw new AcmException("Image uploads are not configured", HttpStatus.SERVICE_UNAVAILABLE);
         }
         try {
-            Map<?, ?> result = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.asMap("folder", FOLDER));
+            Map<?, ?> result = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.asMap("folder", folder));
             return new UploadedImage((String) result.get("secure_url"), (String) result.get("public_id"));
         } catch (Exception ex) {
             logger.error("Cloudinary upload failed", ex);
