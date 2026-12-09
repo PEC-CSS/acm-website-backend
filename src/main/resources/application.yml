@@ -34,6 +34,11 @@ spring:
       connectionTimeout: 30000
     driverClassName: org.postgresql.Driver
 
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+
   jpa:
     hibernate:
       ddl-auto: update
@@ -57,6 +62,10 @@ spring:
           starttls:
             enable: true
             required: true
+
+cloudinary:
+  # cloudinary://<api_key>:<api_secret>@<cloud_name>
+  url: ${CLOUDINARY_URL:}
 
 jwt:
   secret: nyanpasu
