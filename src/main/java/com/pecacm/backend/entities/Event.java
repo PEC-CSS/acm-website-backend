@@ -50,4 +50,11 @@ public class Event {
     @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @JoinColumn(name = "template_id")
     private Template template;
+
+    @Column(name = "is_team_event")
+    @Builder.Default
+    private boolean isTeamEvent = false;
+
+    @Column(name = "team_size")
+    private Integer teamSize;
 }

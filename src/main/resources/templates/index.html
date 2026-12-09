@@ -68,8 +68,11 @@
                         <!-- CSV Upload -->
                         <form th:action="@{/ui/mass-mail}" method="post" enctype="multipart/form-data" class="mb-4">
                             <div class="mb-2">
-                                <label class="form-label fw-semibold small">List (CSV: Name,Email)</label>
+                                <label class="form-label fw-semibold small">List (CSV: Name,Email[,Type[,Photo URL]])</label>
                                 <input type="file" name="file" class="form-control form-control-sm" accept=".csv" required>
+                                <div class="form-text" style="font-size: 0.7rem;">
+                                    Team events: Team Name, Members (;), Emails (;), Type
+                                </div>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label fw-semibold small">Event</label>

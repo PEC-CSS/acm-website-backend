@@ -1,29 +1,30 @@
 package com.pecacm.backend.controllers;
 
+import com.pecacm.backend.constants.Constants;
 import com.pecacm.backend.entities.Certificate;
 import com.pecacm.backend.entities.Event;
 import com.pecacm.backend.entities.Template;
 import com.pecacm.backend.entities.Transaction;
 import com.pecacm.backend.enums.EventRole;
+import com.pecacm.backend.exception.CertificateImportException;
 import com.pecacm.backend.repository.EventRepository;
 import com.pecacm.backend.repository.TransactionRepository;
+import com.pecacm.backend.services.CertificateCsvService;
 import com.pecacm.backend.services.CertificateService;
 import com.pecacm.backend.services.MassMailService;
 import com.pecacm.backend.services.TemplateGeneratorService;
-import com.opencsv.CSVReader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -35,11 +36,13 @@ import java.util.List;
 @RequestMapping("/ui")
 @RequiredArgsConstructor
 @Slf4j
+@PreAuthorize(Constants.HAS_ROLE_CORE_AND_ABOVE)
 public class CertificateUIController {
 
     private final EventRepository eventRepository;
     private final TransactionRepository transactionRepository;
     private final CertificateService certificateService;
+    private final CertificateCsvService certificateCsvService;
     private final TemplateGeneratorService generatorService;
     private final MassMailService massMailService;
 
@@ -122,32 +125,20 @@ public class CertificateUIController {
             Event event = eventRepository.findById(eventId)
                     .orElseThrow(() -> new RuntimeException("Event not found"));
 
-            List<Certificate> certificates = new ArrayList<>();
-            try (CSVReader reader = new CSVReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
-                reader.readNext(); // Skip header
-                String[] line;
-                while ((line = reader.readNext()) != null) {
-                    if (line.length >= 2) {
-                        String name = line[0].trim();
-                        String email = line[1].trim();
-                        if (!certificateService.existsByEmailAndEvent(email, eventId)) {
-                            Certificate cert = Certificate.builder()
-                                    .recipientName(name)
-                                    .recipientEmail(email)
-                                    .event(event)
-                                    .issueDate(LocalDate.now().toString())
-                                    .build();
-                            certificates.add(certificateService.createCertificate(cert));
-                        }
-                    }
-                }
-            }
+            CertificateCsvService.ImportResult result =
+                    certificateCsvService.importCertificates(event, file.getInputStream());
 
-            massMailService.sendCertificates(event, certificates);
-            return "redirect:/ui?count=" + certificates.size();
+            massMailService.sendCertificates(event, result.created());
+            return "redirect:/ui?count=" + result.created().size();
+        } catch (CertificateImportException e) {
+            log.warn("Mass mail CSV rejected: {}", e.getMessage());
+            model.addAttribute("error", "Mass mail failed: " + e.getMessage());
+            model.addAttribute("events", eventRepository.findAll());
+            return "index";
         } catch (Exception e) {
             log.error("Mass mail failed", e);
             model.addAttribute("error", "Mass mail failed: " + e.getMessage());
+            model.addAttribute("events", eventRepository.findAll());
             return "index";
         }
     }
