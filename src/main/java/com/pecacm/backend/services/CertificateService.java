@@ -45,7 +45,10 @@ public class CertificateService {
         certificate.setCertificateUrl(certificateDetails.getCertificateUrl());
         certificate.setEvent(certificateDetails.getEvent());
         certificate.setIssueDate(certificateDetails.getIssueDate());
-        
+        certificate.setCertificateType(certificateDetails.getCertificateType());
+        certificate.setTeamName(certificateDetails.getTeamName());
+        certificate.setPhotoUrl(certificateDetails.getPhotoUrl());
+
         return certificateRepository.save(certificate);
     }
 

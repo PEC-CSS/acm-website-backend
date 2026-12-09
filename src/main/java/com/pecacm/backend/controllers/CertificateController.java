@@ -1,35 +1,35 @@
 package com.pecacm.backend.controllers;
 
+import com.pecacm.backend.constants.Constants;
 import com.pecacm.backend.entities.Certificate;
 import com.pecacm.backend.entities.Event;
+import com.pecacm.backend.exception.CertificateImportException;
 import com.pecacm.backend.repository.EventRepository;
+import com.pecacm.backend.services.CertificateCsvService;
 import com.pecacm.backend.services.CertificateService;
 import com.pecacm.backend.services.MassMailService;
 import com.pecacm.backend.services.TemplateGeneratorService;
-import com.opencsv.CSVReader;
-import com.opencsv.exceptions.CsvValidationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/certificates")
 @RequiredArgsConstructor
 @Slf4j
+@PreAuthorize(Constants.HAS_ROLE_CORE_AND_ABOVE)
 public class CertificateController {
 
     private final CertificateService certificateService;
+    private final CertificateCsvService certificateCsvService;
     private final MassMailService massMailService;
     private final TemplateGeneratorService generatorService;
     private final EventRepository eventRepository;
@@ -93,32 +93,20 @@ public class CertificateController {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + eventId));
 
-        List<Certificate> certificates = new ArrayList<>();
-        try (CSVReader reader = new CSVReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
-            String[] nextLine;
-            // Skip header: Name, Email
-            reader.readNext(); 
-            
-            while ((nextLine = reader.readNext()) != null) {
-                if (nextLine.length >= 2) {
-                    String name = nextLine[0].trim();
-                    String email = nextLine[1].trim();
-                    if (!certificateService.existsByEmailAndEvent(email, eventId)) {
-                        Certificate cert = Certificate.builder()
-                                .recipientName(name)
-                                .recipientEmail(email)
-                                .event(event)
-                                .issueDate(LocalDate.now().toString())
-                                .build();
-                        certificates.add(certificateService.createCertificate(cert));
-                    }
-                }
+        try {
+            CertificateCsvService.ImportResult result =
+                    certificateCsvService.importCertificates(event, file.getInputStream());
+
+            String message = "Successfully imported " + result.created().size() + " certificate(s).";
+            if (result.skipped() > 0) {
+                message += " Skipped " + result.skipped() + " duplicate(s).";
             }
-        } catch (IOException | CsvValidationException e) {
+            return ResponseEntity.ok(message);
+        } catch (CertificateImportException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IOException e) {
             log.error("CSV processing error", e);
             return ResponseEntity.internalServerError().body("Error processing CSV: " + e.getMessage());
         }
-
-        return ResponseEntity.ok("Successfully imported " + certificates.size() + " participants.");
     }
 }
