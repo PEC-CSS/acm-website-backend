@@ -5,7 +5,6 @@ import com.pecacm.backend.entities.Event;
 import com.pecacm.backend.entities.HackathonTeam;
 import com.pecacm.backend.entities.TeamMember;
 import com.pecacm.backend.entities.User;
-import com.pecacm.backend.enums.EventStatus;
 import com.pecacm.backend.enums.TeamRequestStatus;
 import com.pecacm.backend.enums.TeamStatus;
 import com.pecacm.backend.exception.AcmException;
@@ -187,6 +186,7 @@ public class HackathonTeamService {
     public void leaveTeam(Integer teamId) {
         User caller = TeamMatchingUtils.requireVerifiedUser(userRepository, SecurityUtils.currentEmail());
         HackathonTeam team = TeamMatchingUtils.lockTeam(hackathonTeamRepository, teamId);
+        TeamMatchingUtils.requireUpcomingHackathon(team.getEvent());
         if (Objects.equals(team.getLead().getId(), caller.getId())) {
             throw new AcmException(ErrorConstants.LEAD_CANNOT_LEAVE, HttpStatus.BAD_REQUEST);
         }
@@ -195,7 +195,7 @@ public class HackathonTeamService {
                 .orElseThrow(() -> new AcmException(ErrorConstants.NOT_TEAM_MEMBER, HttpStatus.NOT_FOUND));
         teamMemberRepository.delete(member);
 
-        if (team.getStatus() == TeamStatus.FULL && team.getEvent().getEffectiveStatus() == EventStatus.UPCOMING) {
+        if (team.getStatus() == TeamStatus.FULL) {
             team.setStatus(TeamStatus.OPEN);
             hackathonTeamRepository.save(team);
         }

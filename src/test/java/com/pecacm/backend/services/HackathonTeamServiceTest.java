@@ -178,4 +178,18 @@ class HackathonTeamServiceTest {
         AcmException ex = assertThrows(AcmException.class, () -> hackathonTeamService.leaveTeam(50));
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
     }
+
+    @Test
+    void leaveTeam_rejectsAfterHackathonStarted() {
+        loginAs(member);
+        Event started = Event.builder()
+                .id(11).title("Started").startDate(LocalDateTime.now().minusHours(1)).ended(false).build();
+        HackathonTeam team = HackathonTeam.builder()
+                .id(50).name("ByteForce").event(started).lead(lead).maxSize(2).status(TeamStatus.OPEN).build();
+        when(hackathonTeamRepository.findByIdForUpdate(50)).thenReturn(Optional.of(team));
+
+        AcmException ex = assertThrows(AcmException.class, () -> hackathonTeamService.leaveTeam(50));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(teamMemberRepository, never()).delete(any());
+    }
 }
