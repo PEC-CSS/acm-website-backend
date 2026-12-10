@@ -622,3 +622,72 @@ Awards XP in bulk to all event attendees who have not yet received XP. Idempoten
 | 400 | Bad request (invalid XP amount or event not ended). |
 | 404 | Event not found. |
 
+---
+
+## Hackathon Team Matching
+
+Skill profiles, hackathon team formation, invitations/join requests, and discovery filtering.
+
+- **Database Migration**: For environments running with `ddl-auto: validate` or `none`, run `src/main/resources/hackathon_matching_schema.sql` to create `skill_profiles`, `skill_profile_skills`, `hackathon_teams`, `hackathon_team_needed_skills`, `team_members`, and `team_requests`.
+- **Rules & Constraints**:
+  - Verified account (`verified = true`) required for all mutating operations.
+  - One team per user per hackathon (`UNIQUE (event_id, user_id)` on `team_members`).
+  - Teams stop accepting invites/join requests once full or once the event starts/ends/cancels (`event.getEffectiveStatus() != UPCOMING`).
+
+### Skill Profiles
+
+#### Upsert My Skill Profile
+
+| Method | URL | Auth Role |
+|--------|-----|-----------|
+| PUT | `/profiles/me` | Member and above |
+
+| Type | Params | Values |
+|------|--------|--------|
+| Body | `skills` | `string[]` (1–15 items, normalized to lowercase) |
+| Body | `experienceLevel` | `BEGINNER` \| `INTERMEDIATE` \| `ADVANCED` |
+| Body | `bio` | `string` [optional, max 500 chars] |
+| Body | `lookingForTeam` | `boolean` [optional, defaults to `true` on create] |
+
+#### Get My / User Skill Profile
+
+| Method | URL | Auth Role |
+|--------|-----|-----------|
+| GET | `/profiles/me` | Member and above |
+| GET | `/profiles/{userId}` | Member and above |
+
+#### Search Teammates by Skill
+
+| Method | URL | Auth Role |
+|--------|-----|-----------|
+| GET | `/profiles/search` | Member and above |
+
+| Type | Params | Default | Description |
+|------|--------|---------|-------------|
+| Query | `skills` | - | Comma-separated or repeated skill tags |
+| Query | `experienceLevel` | - | `BEGINNER`, `INTERMEDIATE`, `ADVANCED` |
+| Query | `lookingForTeam` | `true` | Filter by availability |
+| Query | `excludeEventId` | - | Exclude users already in a team for this event |
+| Query | `offset` | `0` | Page index |
+| Query | `pageSize` | `20` | Page size (1–50) |
+
+### Teams & Requests
+
+| Method | URL | Auth Role | Description |
+|--------|-----|-----------|-------------|
+| POST | `/teams` | Member and above | Create a team (`name`, `eventId`, `description`, `neededSkills`, `membersNeeded`) |
+| GET | `/teams` | Member and above | Browse open teams (`eventId`, `skills`, `minOpenSpots`, `maxSize`, `offset`, `pageSize`) |
+| GET | `/teams/my` | Member and above | List caller's teams |
+| GET | `/teams/{teamId}` | Member and above | Get team details & members |
+| PUT | `/teams/{teamId}` | Member (Lead only) | Update team details, `membersNeeded`, or `status` |
+| DELETE | `/teams/{teamId}` | Member (Lead only) | Disband team |
+| DELETE | `/teams/{teamId}/leave` | Member (Non-lead) | Leave team |
+| POST | `/teams/{teamId}/invites` | Member (Lead only) | Invite user (`userId`, optional `message`) |
+| POST | `/teams/{teamId}/join-requests` | Member and above | Request to join open team (optional `message`) |
+| GET | `/teams/{teamId}/requests` | Member (Lead only) | List team invites & join requests (optional `status` filter) |
+| GET | `/teams/requests/me` | Member and above | List caller's incoming invites & outgoing join requests (optional `status`) |
+| POST | `/teams/requests/{requestId}/accept` | Member (Invitee or Lead) | Accept invite (invitee) or join request (lead) |
+| POST | `/teams/requests/{requestId}/decline` | Member (Invitee or Lead) | Decline invite (invitee) or join request (lead) |
+| DELETE | `/teams/requests/{requestId}` | Member (Sender) | Cancel pending invite (lead) or join request (requester) |
+
+
