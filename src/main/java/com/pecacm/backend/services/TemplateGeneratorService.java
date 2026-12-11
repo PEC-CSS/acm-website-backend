@@ -10,14 +10,17 @@ import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfReader;
 import com.itextpdf.kernel.pdf.PdfWriter;
 import com.itextpdf.kernel.pdf.canvas.PdfCanvas;
+import com.pecacm.backend.constants.Constants;
+import com.pecacm.backend.constants.ErrorConstants;
 import com.pecacm.backend.entities.Certificate;
+import com.pecacm.backend.entities.TeamCertificate;
 import com.pecacm.backend.entities.Template;
 import com.pecacm.backend.enums.CertificateType;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -42,41 +45,52 @@ public class TemplateGeneratorService {
     private static final float PHOTO_HEIGHT = 90f;
 
     public byte[] generateCertificatePdf(Certificate certificate) {
-        if (certificate.getEvent() == null || certificate.getEvent().getTemplate() == null) {
-            throw new RuntimeException("No template assigned to this event. Please upload a PDF template first.");
-        }
+        requireEventData(certificate);
 
-        Template template = certificate.getEvent().getTemplate();
-        String path = template.getTemplatePdfPath();
+        Template template = certificate.getEvent().getTemplate().get();
+        byte[] templatePdf = template.getTemplatePdf();
 
-        log.info("Generating certificate by filling pre-designed PDF form: {}", path);
+        log.info("Generating certificate by filling pre-designed PDF form: {}", template.getTemplateName());
 
-        if (path == null || !new File(path).exists()) {
-            log.error("Template PDF file not found at path: {}", path);
-            throw new RuntimeException("Template PDF file missing or not uploaded.");
-        }
+        requireTemplateExists(templatePdf);
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            try (PdfReader reader = new PdfReader(path);
+            try (PdfReader reader = new PdfReader(new ByteArrayInputStream(templatePdf));
                  PdfWriter writer = new PdfWriter(baos);
                  PdfDocument pdf = new PdfDocument(reader, writer)) {
 
                 PdfAcroForm form = PdfAcroForm.getAcroForm(pdf, true);
 
-                setFieldValue(form, "recipient_name", certificate.getRecipientName());
-                setFieldValue(form, "event_name", certificate.getEvent().getTitle());
-                setFieldValue(form, "issue_date", certificate.getIssueDate());
-                setFieldValue(form, "certificate_type", certificateType(certificate).getDisplayName());
-                setFieldValue(form, "team_name", certificate.getTeamName());
+                setFieldValue(form, Constants.PDF_FIELD_RECIPIENT_NAME, certificate.getRecipientName());
+                setFieldValue(form, Constants.PDF_FIELD_EVENT_NAME, certificate.getEvent().getTitle());
+                setFieldValue(form, Constants.PDF_FIELD_ISSUE_DATE, certificate.getIssueDate());
+                setFieldValue(form, Constants.PDF_FIELD_CERTIFICATE_TYPE, certificateType(certificate).getDisplayName());
+                setFieldValue(form, Constants.PDF_FIELD_TEAM_NAME, teamName(certificate));
 
                 embedMemberPhoto(pdf, form, certificate.getPhotoUrl());
 
                 form.flattenFields();
+            }catch (Exception e) {
+                log.error("Failed to fill PDF form fields", e);
+                throw new RuntimeException(ErrorConstants.PDF_PROCESSING_FAILED, e);
             }
             return baos.toByteArray();
         } catch (Exception e) {
             log.error("Failed to generate certificate from PDF form", e);
-            throw new RuntimeException("Internal PDF processing error", e);
+            throw new RuntimeException(ErrorConstants.PDF_PROCESSING_FAILED, e);
+        }
+    }
+
+    private void requireTemplateExists(byte[] templatePdf) {
+        if (templatePdf == null || templatePdf.length == 0) {
+            log.error("Template PDF bytes are missing from the database");
+            throw new RuntimeException(ErrorConstants.TEMPLATE_PDF_MISSING);
+        }
+    }
+
+    private void requireEventData(Certificate certificate) {
+        if (certificate.getEvent() == null || certificate.getEvent().getTemplate() == null) {
+            throw new RuntimeException(ErrorConstants.TEMPLATE_NOT_ASSIGNED);
         }
     }
 
@@ -84,6 +98,10 @@ public class TemplateGeneratorService {
         return certificate.getCertificateType() == null
                 ? CertificateType.PARTICIPATION
                 : certificate.getCertificateType();
+    }
+
+    private String teamName(Certificate certificate) {
+        return certificate instanceof TeamCertificate teamCertificate ? teamCertificate.getTeamName() : null;
     }
 
     private void setFieldValue(PdfAcroForm form, String fieldName, String value) {
@@ -108,7 +126,7 @@ public class TemplateGeneratorService {
             }
             ImageData imageData = ImageDataFactory.create(photoBytes);
 
-            PdfFormField field = form.getField("member_photo");
+            PdfFormField field = form.getField(Constants.PDF_FIELD_MEMBER_PHOTO);
             if (field instanceof PdfButtonFormField button && button.isPushButton()) {
                 setButtonImage(button, imageData);
             } else {
@@ -152,14 +170,14 @@ public class TemplateGeneratorService {
                     .build();
             HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IOException("photo download failed with HTTP " + response.statusCode());
+                throw new IOException(ErrorConstants.PHOTO_DOWNLOAD_FAILED + response.statusCode());
             }
             return response.body();
         }
 
         Path path = Paths.get(photoUrl);
         if (!Files.exists(path)) {
-            throw new IOException("photo file not found: " + photoUrl);
+            throw new IOException(ErrorConstants.PHOTO_FILE_NOT_FOUND + photoUrl);
         }
         return Files.readAllBytes(path);
     }

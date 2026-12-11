@@ -13,6 +13,9 @@ import com.itextpdf.layout.Document;
 import com.itextpdf.layout.element.Paragraph;
 import com.pecacm.backend.entities.Certificate;
 import com.pecacm.backend.entities.Event;
+import com.pecacm.backend.entities.TeamCertificate;
+import com.pecacm.backend.entities.TeamEvent;
+import com.pecacm.backend.entities.TeamTemplate;
 import com.pecacm.backend.entities.Template;
 import com.pecacm.backend.enums.CertificateType;
 import org.junit.jupiter.api.Test;
@@ -21,8 +24,10 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,7 +41,7 @@ class TemplateGeneratorServiceTest {
 
     @Test
     void generatesCertificateWithoutPhoto() throws IOException {
-        Path template = createTemplate(false);
+        byte[] template = createTemplate(false);
 
         byte[] pdf = service.generateCertificatePdf(certificate(template, null));
 
@@ -45,7 +50,7 @@ class TemplateGeneratorServiceTest {
 
     @Test
     void fillsImageFieldWhenTemplateHasMemberPhoto() throws IOException {
-        Path template = createTemplate(true);
+        byte[] template = createTemplate(true);
 
         byte[] pdf = service.generateCertificatePdf(certificate(template, createPng().toString()));
 
@@ -54,7 +59,7 @@ class TemplateGeneratorServiceTest {
 
     @Test
     void stampsPhotoWhenTemplateHasNoImageField() throws IOException {
-        Path template = createTemplate(false);
+        byte[] template = createTemplate(false);
 
         byte[] pdf = service.generateCertificatePdf(certificate(template, createPng().toString()));
 
@@ -63,25 +68,25 @@ class TemplateGeneratorServiceTest {
 
     @Test
     void keepsGeneratingWhenPhotoCannotBeLoaded() throws IOException {
-        Path template = createTemplate(false);
+        byte[] template = createTemplate(false);
 
         byte[] pdf = service.generateCertificatePdf(certificate(template, "/does/not/exist.png"));
 
         assertPdf(pdf);
     }
 
-    private Certificate certificate(Path templatePath, String photoUrl) {
-        Template template = Template.builder()
+    private Certificate certificate(byte[] templatePdf, String photoUrl) {
+        Template template = TeamTemplate.builder()
                 .templateName("template")
-                .templatePdfPath(templatePath.toString())
+                .templatePdf(templatePdf)
                 .build();
-        Event event = Event.builder()
+        Event event = TeamEvent.builder()
                 .id(1)
                 .title("Ideathon 3.0")
-                .template(template)
+                .template(Optional.of(template))
                 .build();
 
-        return Certificate.builder()
+        return TeamCertificate.builder()
                 .recipientName("Ada Lovelace")
                 .recipientEmail("ada@example.com")
                 .event(event)
@@ -92,9 +97,9 @@ class TemplateGeneratorServiceTest {
                 .build();
     }
 
-    private Path createTemplate(boolean withPhotoField) throws IOException {
-        Path path = tempDir.resolve("template-" + withPhotoField + ".pdf");
-        PdfDocument pdf = new PdfDocument(new PdfWriter(path.toFile()));
+    private byte[] createTemplate(boolean withPhotoField) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        PdfDocument pdf = new PdfDocument(new PdfWriter(output));
         Document document = new Document(pdf);
         document.add(new Paragraph("Certificate of Achievement"));
 
@@ -119,7 +124,7 @@ class TemplateGeneratorServiceTest {
         }
 
         document.close();
-        return path;
+        return output.toByteArray();
     }
 
     private Path createPng() throws IOException {
