@@ -1,9 +1,5 @@
 package com.pecacm.backend.configuration;
 
-import com.pecacm.backend.filters.JwtFilter;
-import com.pecacm.backend.filters.SimpleCORSFilter;
-import com.pecacm.backend.services.UserService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -19,21 +15,20 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import com.pecacm.backend.filters.JwtFilter;
+import com.pecacm.backend.filters.SimpleCORSFilter;
+import com.pecacm.backend.services.UserService;
+
+import lombok.RequiredArgsConstructor;
+
 @EnableWebSecurity
 @EnableMethodSecurity
 @Configuration
+@RequiredArgsConstructor
 public class SecurityConfiguration {
 
-    private final UserService userService;
     private final JwtFilter jwtFilter;
     private final SimpleCORSFilter simpleCORSFilter;
-
-    @Autowired
-    public SecurityConfiguration(UserService userService, JwtFilter jwtFilter, SimpleCORSFilter simpleCORSFilter) {
-        this.userService = userService;
-        this.jwtFilter = jwtFilter;
-        this.simpleCORSFilter = simpleCORSFilter;
-    }
 
     @Bean
     public AuthenticationManager authenticationManager(HttpSecurity http, PasswordEncoder passwordEncoder, UserService userService)
