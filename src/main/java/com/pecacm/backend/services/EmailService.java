@@ -6,6 +6,8 @@ import com.pecacm.backend.exception.AcmException;
 import com.pecacm.backend.repository.UserRepository;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import lombok.RequiredArgsConstructor;
+
 import org.commonmark.node.Node;
 import org.commonmark.renderer.html.HtmlRenderer;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,11 +18,10 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.logging.Logger;
-
 import org.commonmark.parser.Parser;
 
 @Service
+@RequiredArgsConstructor
 public class EmailService {
 
     private final JavaMailSender javaMailSender;
@@ -34,17 +35,8 @@ public class EmailService {
     @Value("${verify.reset.path:forgot-password/change-password}")
     private String resetPath;
 
-    // Gmail requires the sender to match the authenticated account, so the From
-    // address is taken from the same property used to log in to the SMTP server.
     @Value("${spring.mail.username}")
     private String fromAddress;
-
-    public EmailService(JavaMailSender javaMailSender, VerificationService verificationService, UserRepository userRepository, UserService userService) {
-        this.javaMailSender = javaMailSender;
-        this.verificationService = verificationService;
-        this.userRepository = userRepository;
-        this.userService = userService;
-    }
 
     public void sendVerificationEmail(String username) {
         if (!userRepository.checkVerifiedByEmail(username).orElse(false)) {
