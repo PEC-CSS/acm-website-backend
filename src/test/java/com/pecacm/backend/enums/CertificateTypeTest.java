@@ -21,16 +21,18 @@ class CertificateTypeTest {
         assertEquals(CertificateType.SPECIAL_MENTION, CertificateType.fromCsvValue("special_mention"));
         assertEquals(CertificateType.WINNER_1ST, CertificateType.fromCsvValue("winner_1st"));
         assertEquals(CertificateType.WINNER_2ND, CertificateType.fromCsvValue("WINNER_2ND"));
-        assertEquals(CertificateType.WINNER_3RD, CertificateType.fromCsvValue("winner-3rd"));
+        assertEquals(CertificateType.WINNER_3RD, CertificateType.fromCsvValue("Winner_3rd"));
     }
 
     @Test
-    void parsesFriendlyAliases() {
-        assertEquals(CertificateType.WINNER_1ST, CertificateType.fromCsvValue("1st Place"));
-        assertEquals(CertificateType.WINNER_2ND, CertificateType.fromCsvValue("second"));
-        assertEquals(CertificateType.WINNER_3RD, CertificateType.fromCsvValue("3rd"));
-        assertEquals(CertificateType.APPRECIATION, CertificateType.fromCsvValue("Certificate of Appreciation"));
-        assertEquals(CertificateType.SPECIAL_MENTION, CertificateType.fromCsvValue("mention"));
+    void rejectsAliasesAndDisplayNames() {
+        assertThrows(IllegalArgumentException.class, () -> CertificateType.fromCsvValue("1st Place"));
+        assertThrows(IllegalArgumentException.class, () -> CertificateType.fromCsvValue("second"));
+        assertThrows(IllegalArgumentException.class, () -> CertificateType.fromCsvValue("3rd"));
+        assertThrows(IllegalArgumentException.class,
+                () -> CertificateType.fromCsvValue("Certificate of Appreciation"));
+        assertThrows(IllegalArgumentException.class, () -> CertificateType.fromCsvValue("mention"));
+        assertThrows(IllegalArgumentException.class, () -> CertificateType.fromCsvValue("winner-3rd"));
     }
 
     @Test
