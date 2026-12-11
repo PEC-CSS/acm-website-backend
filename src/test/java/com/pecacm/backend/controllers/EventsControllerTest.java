@@ -25,8 +25,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.Optional;
-
 @ExtendWith(MockitoExtension.class)
 class EventsControllerTest {
 
@@ -50,7 +48,7 @@ class EventsControllerTest {
                 .id(1)
                 .title("Ideathon")
                 .teamSize(3)
-                .template(Optional.of( TeamTemplate.builder().id(2L).templateName("tmpl").build()   ))
+                .template(TeamTemplate.builder().id(2L).templateName("tmpl").build())
                 .build();
         when(eventService.findById(1)).thenReturn(event);
 

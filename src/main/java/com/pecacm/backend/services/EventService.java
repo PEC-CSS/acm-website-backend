@@ -95,12 +95,14 @@ public class EventService {
     public Event attachTemplate(Integer eventId, InputStream templatePdf, String templateName) {
         Event event = findById(eventId);
         try (InputStream input = templatePdf) {
-            Template template = event.getTemplate().orElse(TemplateFactory.createFor(event));
+            Template template = event.getTemplate() == null
+                    ? TemplateFactory.createFor(event)
+                    : event.getTemplate();
             template.setTemplateName(templateName == null || templateName.isBlank()
                     ? Constants.TEMPLATE_NAME_PREFIX + event.getTitle()
                     : templateName);
             template.setTemplatePdf(input.readAllBytes());
-            event.setTemplate(Optional.of(template));
+            event.setTemplate(template);
 
             return eventRepository.save(event);
         } catch (IOException e) {

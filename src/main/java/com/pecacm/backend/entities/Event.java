@@ -8,7 +8,6 @@ import lombok.*;
 import lombok.experimental.SuperBuilder;
 
 import java.time.LocalDateTime;
-import java.util.Optional;
 
 import com.pecacm.backend.constants.ErrorConstants;
 import com.pecacm.backend.enums.Branch;
@@ -84,7 +83,7 @@ public abstract class Event {
 
     @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @JoinColumn(name = "template_id")
-    private Optional<Template> template;
+    private Template template;
 
     @Column(name = "mailing")
     @Builder.Default

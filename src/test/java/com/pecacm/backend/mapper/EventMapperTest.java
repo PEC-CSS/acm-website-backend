@@ -18,8 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import java.util.Optional;
-
 class EventMapperTest {
 
     private final EventMapper mapper = eventMapperWithTemplateSupport();
@@ -77,7 +75,7 @@ class EventMapperTest {
                 .id(1)
                 .title("Ideathon")
                 .description("A 24 hour hackathon")
-                .template(Optional.of(IndividualTemplate.builder().id(9L).templateName("tmpl").templatePdfPath("/t.pdf").build()))
+                .template(IndividualTemplate.builder().id(9L).templateName("tmpl").templatePdfPath("/t.pdf").build())
                 .build();
 
         EventResponse response = mapper.toResponse(event);

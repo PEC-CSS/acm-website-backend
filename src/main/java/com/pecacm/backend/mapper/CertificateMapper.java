@@ -6,7 +6,7 @@ import com.pecacm.backend.response.CertificateResponse;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
-@Mapper(componentModel = "spring")
+@Mapper(componentModel = "spring", imports = TeamCertificate.class)
 public interface CertificateMapper {
 
     @Mapping(target = "eventId", source = "event.id")

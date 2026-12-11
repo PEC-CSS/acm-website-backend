@@ -39,7 +39,7 @@ public class TemplateController {
     public ResponseEntity<TemplateResponse> uploadTemplate(@PathVariable Integer eventId, @RequestParam("file") MultipartFile file) {
         try {
             Event event = eventService.attachTemplate(eventId, file.getInputStream(), file.getOriginalFilename());
-            Template template = event.getTemplate().orElseThrow();
+            Template template = event.getTemplate();
             return ResponseEntity.ok(templateMapper.toResponse(template));
         } catch (IOException e) {
             log.error("Failed to upload template", e);

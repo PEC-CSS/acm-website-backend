@@ -47,7 +47,7 @@ public class TemplateGeneratorService {
     public byte[] generateCertificatePdf(Certificate certificate) {
         requireEventData(certificate);
 
-        Template template = certificate.getEvent().getTemplate().get();
+        Template template = certificate.getEvent().getTemplate();
         byte[] templatePdf = template.getTemplatePdf();
 
         log.info("Generating certificate by filling pre-designed PDF form: {}", template.getTemplateName());

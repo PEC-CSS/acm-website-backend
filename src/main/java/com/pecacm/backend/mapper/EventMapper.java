@@ -3,18 +3,14 @@ package com.pecacm.backend.mapper;
 import com.pecacm.backend.entities.Event;
 import com.pecacm.backend.entities.IndividualEvent;
 import com.pecacm.backend.entities.TeamEvent;
-import com.pecacm.backend.entities.Template;
 import com.pecacm.backend.model.EventRequest;
 import com.pecacm.backend.model.IndividualEventRequest;
 import com.pecacm.backend.model.TeamEventRequest;
 import com.pecacm.backend.response.EventResponse;
 import com.pecacm.backend.response.IndividualEventResponse;
-import com.pecacm.backend.response.TemplateResponse;
 import com.pecacm.backend.response.TeamEventResponse;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
-
-import java.util.Optional;
 
 @Mapper(componentModel = "spring", uses = TemplateMapper.class)
 public interface EventMapper {
@@ -45,12 +41,6 @@ public interface EventMapper {
     }
 
     IndividualEventResponse toIndividualResponse(IndividualEvent event);
-
-    TemplateResponse toTemplateResponse(Template template);
-
-    default TemplateResponse map(Optional<Template> template) {
-        return template == null ? null : template.map(this::toTemplateResponse).orElse(null);
-    }
 
     TeamEventResponse toTeamResponse(TeamEvent event);
 

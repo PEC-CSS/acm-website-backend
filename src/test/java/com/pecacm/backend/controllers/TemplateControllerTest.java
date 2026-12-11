@@ -18,7 +18,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.io.InputStream;
 import java.util.List;
-import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -69,7 +68,7 @@ class TemplateControllerTest {
                 .build();
         Event event = IndividualEvent.builder()
                 .id(1)
-                .template(Optional.of(template))
+                .template(template)
                 .build();
         when(eventService.attachTemplate(eq(1), any(InputStream.class), eq("template.pdf"))).thenReturn(event);
 
