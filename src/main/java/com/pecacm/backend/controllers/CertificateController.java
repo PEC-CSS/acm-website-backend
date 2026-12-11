@@ -2,15 +2,16 @@ package com.pecacm.backend.controllers;
 
 import com.pecacm.backend.constants.Constants;
 import com.pecacm.backend.entities.Certificate;
-import com.pecacm.backend.entities.Event;
-import com.pecacm.backend.exception.CertificateImportException;
-import com.pecacm.backend.repository.EventRepository;
+import com.pecacm.backend.mapper.CertificateMapper;
+import com.pecacm.backend.model.CertificateRequest;
+import com.pecacm.backend.model.CertificateUpdateRequest;
+import com.pecacm.backend.response.CertificateResponse;
 import com.pecacm.backend.services.CertificateCsvService;
 import com.pecacm.backend.services.CertificateService;
 import com.pecacm.backend.services.MassMailService;
 import com.pecacm.backend.services.TemplateGeneratorService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,13 +19,12 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/certificates")
 @RequiredArgsConstructor
-@Slf4j
 @PreAuthorize(Constants.HAS_ROLE_CORE_AND_ABOVE)
 public class CertificateController {
 
@@ -32,29 +32,42 @@ public class CertificateController {
     private final CertificateCsvService certificateCsvService;
     private final MassMailService massMailService;
     private final TemplateGeneratorService generatorService;
-    private final EventRepository eventRepository;
+    private final CertificateMapper certificateMapper;
 
     @GetMapping
-    public List<Certificate> getAllCertificates(@RequestParam(required = false) Integer eventId) {
-        if (eventId != null) {
-            return certificateService.getCertificatesByEventId(eventId);
-        }
-        return certificateService.getAllCertificates();
+    public List<CertificateResponse> findByEventId(@RequestParam(required = true) Integer eventId) {
+        return certificateService.findByEventId(eventId).stream()
+                .map(certificateMapper::toResponse)
+                .toList();
+    }
+
+    @GetMapping("/failed")
+    public List<CertificateResponse> findFailedCertificates(@RequestParam(required = false) Optional<Integer> eventId) {
+        return certificateService.findFailedCertificates(eventId).stream()
+                .map(certificateMapper::toResponse)
+                .toList();
+    }
+
+    @PostMapping("/retry/{eventId}")
+    public ResponseEntity<String> retryFailedCertificates(@PathVariable Integer eventId) {
+        massMailService.retryFailedForEvent(eventId);
+        return ResponseEntity.ok(String.format(Constants.MASS_MAIL_RETRY_STARTED, eventId));
     }
 
     @GetMapping("/{id}")
-    public Certificate getCertificate(@PathVariable Long id) {
-        return certificateService.getCertificateById(id);
+    public CertificateResponse findCertificate(@PathVariable Long id) {
+        return certificateMapper.toResponse(certificateService.findById(id));
     }
 
     @PostMapping
-    public Certificate createCertificate(@RequestBody Certificate certificate) {
-        return certificateService.createCertificate(certificate);
+    public CertificateResponse save(@Valid @RequestBody CertificateRequest certificateRequest) {
+        return certificateMapper.toResponse(certificateService.create(certificateRequest));
     }
 
     @PutMapping("/{id}")
-    public Certificate updateCertificate(@PathVariable Long id, @RequestBody Certificate certificate) {
-        return certificateService.updateCertificate(id, certificate);
+    public CertificateResponse updateCertificate(@PathVariable Long id,
+                                                 @Valid @RequestBody CertificateUpdateRequest certificateRequest) {
+        return certificateMapper.toResponse(certificateService.updateCertificate(id, certificateRequest));
     }
 
     @DeleteMapping("/{id}")
@@ -64,49 +77,32 @@ public class CertificateController {
 
     @GetMapping("/{id}/download")
     public ResponseEntity<byte[]> downloadCertificate(@PathVariable Long id) {
-        Certificate certificate = certificateService.getCertificateById(id);
+        Certificate certificate = certificateService.findById(id);
         byte[] pdfBytes = generatorService.generateCertificatePdf(certificate);
 
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"certificate.pdf\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + certificate.generateCertificateDownloadName() + "\"")
                 .contentType(MediaType.APPLICATION_PDF)
                 .body(pdfBytes);
     }
 
     @PostMapping("/mass-mail/{eventId}")
     public ResponseEntity<String> sendMassMail(@PathVariable Integer eventId) {
-        Event event = eventRepository.findById(eventId)
-                .orElseThrow(() -> new RuntimeException("Event not found with id: " + eventId));
-        
-        List<Certificate> certificates = certificateService.getCertificatesByEventId(eventId);
-
-        if (certificates.isEmpty()) {
-            return ResponseEntity.badRequest().body("No certificates found for this event.");
-        }
-
-        massMailService.sendCertificates(event, certificates);
-        return ResponseEntity.ok("Mass mail job started for " + certificates.size() + " recipients.");
+        int queued = massMailService.sendCertificatesForEvent(eventId);
+        return ResponseEntity.ok(String.format(Constants.MASS_MAIL_STARTED, queued));
     }
 
     @PostMapping("/upload-csv/{eventId}")
     public ResponseEntity<String> uploadCsv(@PathVariable Integer eventId, @RequestParam("file") MultipartFile file) {
-        Event event = eventRepository.findById(eventId)
-                .orElseThrow(() -> new RuntimeException("Event not found with id: " + eventId));
+        CertificateCsvService.ImportResult result = certificateCsvService.importCertificates(eventId, file);
 
-        try {
-            CertificateCsvService.ImportResult result =
-                    certificateCsvService.importCertificates(event, file.getInputStream());
-
-            String message = "Successfully imported " + result.created().size() + " certificate(s).";
-            if (result.skipped() > 0) {
-                message += " Skipped " + result.skipped() + " duplicate(s).";
-            }
-            return ResponseEntity.ok(message);
-        } catch (CertificateImportException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (IOException e) {
-            log.error("CSV processing error", e);
-            return ResponseEntity.internalServerError().body("Error processing CSV: " + e.getMessage());
+        String message = String.format(Constants.CERTIFICATE_IMPORT_SUCCESS, result.total());
+        if (result.external() > 0) {
+            message += String.format(Constants.CERTIFICATE_IMPORT_EXTERNAL, result.external());
         }
+        if (result.skipped() > 0) {
+            message += String.format(Constants.CERTIFICATE_IMPORT_SKIPPED, result.skipped());
+        }
+        return ResponseEntity.ok(message);
     }
 }

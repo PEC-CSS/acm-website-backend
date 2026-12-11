@@ -1,107 +1,129 @@
 package com.pecacm.backend.controllers;
 
-import com.pecacm.backend.constants.Constants;
+import com.pecacm.backend.constants.ErrorConstants;
 import com.pecacm.backend.entities.Certificate;
 import com.pecacm.backend.entities.Event;
-import com.pecacm.backend.entities.Template;
-import com.pecacm.backend.entities.Transaction;
-import com.pecacm.backend.enums.EventRole;
+import com.pecacm.backend.entities.IndividualCertificate;
+import com.pecacm.backend.entities.TeamCertificate;
+import com.pecacm.backend.entities.TeamEvent;
 import com.pecacm.backend.exception.CertificateImportException;
-import com.pecacm.backend.repository.EventRepository;
-import com.pecacm.backend.repository.TransactionRepository;
 import com.pecacm.backend.services.CertificateCsvService;
 import com.pecacm.backend.services.CertificateService;
+import com.pecacm.backend.services.EventService;
 import com.pecacm.backend.services.MassMailService;
 import com.pecacm.backend.services.TemplateGeneratorService;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.net.URI;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Optional;
 
 @Controller
 @RequestMapping("/ui")
 @RequiredArgsConstructor
 @Slf4j
-@PreAuthorize(Constants.HAS_ROLE_CORE_AND_ABOVE)
+@ConditionalOnProperty(name = "certificates.ui.enabled", havingValue = "true")
+@Validated
 public class CertificateUIController {
 
-    private final EventRepository eventRepository;
-    private final TransactionRepository transactionRepository;
+    private final EventService eventService;
     private final CertificateService certificateService;
     private final CertificateCsvService certificateCsvService;
     private final TemplateGeneratorService generatorService;
     private final MassMailService massMailService;
 
-    private static final String UPLOAD_DIR = "uploads/";
-
     @GetMapping
-    public String showPortal(Model model) {
-        model.addAttribute("events", eventRepository.findAll());
+    public String showPortal(
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = ErrorConstants.OFFSET_NOT_NEGATIVE) Optional<Integer> offset,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = ErrorConstants.PAGE_SIZE_POSITIVE) Optional<Integer> pageSize,
+            @RequestParam(required = false) Integer eventId,
+            @RequestParam(required = false) Optional<String> error,
+            Model model) {
+        Page<Event> page = eventService.findAll(offset, pageSize);
+        model.addAttribute("events", page.getContent());
+        model.addAttribute("page", page);
+        model.addAttribute("selectedEventId", selectedEventId(page, eventId));
+        if (error.isPresent()) {
+            model.addAttribute("error", errorMessage(error.get()));
+        }
         return "index";
     }
 
+    private String errorMessage(String error) {
+        return "generation-failed".equals(error)
+                ? ErrorConstants.PDF_PROCESSING_FAILED
+                : ErrorConstants.TEMPLATE_NOT_ASSIGNED;
+    }
+
+    private Integer selectedEventId(Page<Event> page, Integer requestedEventId) {
+        if (requestedEventId != null) {
+            return requestedEventId;
+        }
+        return page.hasContent() ? page.getContent().get(0).getId() : null;
+    }
+
+
+    private void addEventOptions(Model model, Integer eventId) {
+        Page<Event> page = eventService.findAll(null, null);
+        model.addAttribute("events", page.getContent());
+        model.addAttribute("page", page);
+        model.addAttribute("selectedEventId", selectedEventId(page, eventId));
+    }
+
     @PostMapping("/upload")
-    public String handleTemplateUpload(@RequestParam("eventId") Integer eventId, 
-                                     @RequestParam("file") MultipartFile file, 
+    public String handleTemplateUpload(@RequestParam("eventId") Integer eventId,
+                                     @RequestParam("file") MultipartFile file,
                                      Model model) {
         try {
-            Event event = eventRepository.findById(eventId)
-                    .orElseThrow(() -> new RuntimeException("Event not found"));
-
-            Path uploadPath = Paths.get(UPLOAD_DIR);
-            if (!Files.exists(uploadPath)) {
-                Files.createDirectories(uploadPath);
-            }
-
-            String filename = "template_" + eventId + "_" + System.currentTimeMillis() + ".pdf";
-            Path filePath = uploadPath.resolve(filename);
-            Files.copy(file.getInputStream(), filePath);
-
-            Template template = event.getTemplate();
-            if (template == null) {
-                template = new Template();
-            }
-            template.setTemplateName("Template for " + event.getTitle());
-            template.setTemplatePdfPath(filePath.toString());
-            
-            event.setTemplate(template);
-            eventRepository.save(event);
-
-            return "redirect:/ui?success=true";
+            eventService.attachTemplate(eventId, file.getInputStream());
+            return "redirect:/ui?success=true&eventId=" + eventId;
         } catch (Exception e) {
             log.error("Upload failed", e);
             model.addAttribute("error", "Upload failed: " + e.getMessage());
+            addEventOptions(model, eventId);
             return "index";
         }
     }
 
     @PostMapping("/generate")
-    public ResponseEntity<ByteArrayResource> handleCertificateDownload(@RequestParam("eventId") Integer eventId,
-                                                                      @RequestParam("recipientName") String recipientName) {
+    public ResponseEntity<?> handleCertificateDownload(
+            @RequestParam("eventId") Integer eventId,
+            @RequestParam("recipientName") @NotBlank(message = ErrorConstants.CERTIFICATE_NAME_REQUIRED) String recipientName) {
         try {
-            Event event = eventRepository.findById(eventId)
-                    .orElseThrow(() -> new RuntimeException("Event not found"));
+            Event event = eventService.findById(eventId);
 
-            Certificate certificate = Certificate.builder()
-                    .recipientName(recipientName)
-                    .recipientEmail("demo@example.com")
-                    .event(event)
-                    .issueDate(LocalDate.now().toString())
-                    .build();
+            if (event.getTemplate() == null) {
+                return redirectToPortal(eventId, "no-template");
+            }
+
+            Certificate certificate = event instanceof TeamEvent
+                    ? TeamCertificate.builder()
+                            .recipientName(recipientName)
+                            .recipientEmail("demo@example.com")
+                            .event(event)
+                            .issueDate(LocalDate.now().toString())
+                            .build()
+                    : IndividualCertificate.builder()
+                            .recipientName(recipientName)
+                            .recipientEmail("demo@example.com")
+                            .event(event)
+                            .issueDate(LocalDate.now().toString())
+                            .build();
 
             byte[] pdfBytes = generatorService.generateCertificatePdf(certificate);
             ByteArrayResource resource = new ByteArrayResource(pdfBytes);
@@ -113,8 +135,14 @@ public class CertificateUIController {
                     .body(resource);
         } catch (Exception e) {
             log.error("Generation failed", e);
-            return ResponseEntity.internalServerError().build();
+            return redirectToPortal(eventId, "generation-failed");
         }
+    }
+
+    private ResponseEntity<Void> redirectToPortal(Integer eventId, String error) {
+        return ResponseEntity.status(HttpStatus.SEE_OTHER)
+                .location(URI.create("/ui?eventId=" + eventId + "&error=" + error))
+                .build();
     }
 
     @PostMapping("/mass-mail")
@@ -122,69 +150,43 @@ public class CertificateUIController {
                                 @RequestParam("file") MultipartFile file,
                                 Model model) {
         try {
-            Event event = eventRepository.findById(eventId)
-                    .orElseThrow(() -> new RuntimeException("Event not found"));
-
             CertificateCsvService.ImportResult result =
-                    certificateCsvService.importCertificates(event, file.getInputStream());
+                    certificateCsvService.importCertificates(eventId, file);
 
-            massMailService.sendCertificates(event, result.created());
-            return "redirect:/ui?count=" + result.created().size();
+            massMailService.sendCertificatesForEvent(eventId);
+            return "redirect:/ui?count=" + result.total();
         } catch (CertificateImportException e) {
             log.warn("Mass mail CSV rejected: {}", e.getMessage());
             model.addAttribute("error", "Mass mail failed: " + e.getMessage());
-            model.addAttribute("events", eventRepository.findAll());
+            addEventOptions(model, eventId);
             return "index";
         } catch (Exception e) {
             log.error("Mass mail failed", e);
             model.addAttribute("error", "Mass mail failed: " + e.getMessage());
-            model.addAttribute("events", eventRepository.findAll());
+            addEventOptions(model, eventId);
             return "index";
         }
     }
 
     @PostMapping("/send-to-registered")
-    public String handleSendToRegistered(@RequestParam("eventId") Integer eventId, 
+    public String handleSendToRegistered(@RequestParam("eventId") Integer eventId,
                                         Model model) {
         try {
-            Event event = eventRepository.findById(eventId)
-                    .orElseThrow(() -> new RuntimeException("Event not found"));
+            CertificateService.ParticipantSyncResult result =
+                    certificateService.createCertificatesForParticipants(eventId);
 
-            // Fetch only PARTICIPANTS
-            List<Transaction> transactions = transactionRepository.findListByEventIdAndRoles(
-                    eventId, List.of(EventRole.PARTICIPANT)
-            );
-
-            if (transactions.isEmpty()) {
-                model.addAttribute("error", "No participants found for this event in the database.");
-                model.addAttribute("events", eventRepository.findAll());
+            if (result.participants() == 0) {
+                model.addAttribute("error", ErrorConstants.NO_PARTICIPANTS_FOR_EVENT);
+                addEventOptions(model, eventId);
                 return "index";
             }
 
-            List<Certificate> certificates = new ArrayList<>();
-            for (Transaction tx : transactions) {
-                String email = tx.getUser().getEmail();
-                String name = tx.getUser().getName();
-                
-                if (!certificateService.existsByEmailAndEvent(email, eventId)) {
-                    Certificate cert = Certificate.builder()
-                            .recipientName(name)
-                            .recipientEmail(email)
-                            .event(event)
-                            .issueDate(LocalDate.now().toString())
-                            .build();
-                    
-                    certificates.add(certificateService.createCertificate(cert));
-                }
-            }
-
-            massMailService.sendCertificates(event, certificates);
-            return "redirect:/ui?count=" + certificates.size();
-
+            massMailService.sendCertificatesForEvent(eventId);
+            return "redirect:/ui?count=" + result.created().size();
         } catch (Exception e) {
             log.error("Auto-sync failed", e);
             model.addAttribute("error", "Auto-sync failed: " + e.getMessage());
-            model.addAttribute("events", eventRepository.findAll());
+            addEventOptions(model, eventId);
             return "index";
         }
     }
