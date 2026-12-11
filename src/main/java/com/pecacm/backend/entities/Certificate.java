@@ -55,7 +55,6 @@ public abstract class Certificate {
 
     @Column(name = "certificate_url")
     private String certificateUrl;
-
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "event_id")
     private Event event;
