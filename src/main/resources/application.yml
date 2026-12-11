@@ -92,6 +92,7 @@ verify:
     frontend: https://pecacm.in/
   reset:
     path: forgot-password/change-password
+<<<<<<< HEAD
 logging:
   file:
     name: /pecacm/logs/backend.log
@@ -99,4 +100,5 @@ logging:
     console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
   level:
     root: INFO
+    "[acm.internal.certification]": INFO
     org.springframework: INFO

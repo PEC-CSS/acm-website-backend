@@ -94,7 +94,7 @@ class CertificateEmailFlowIntegrationTest {
 
         when(eventService.findById(2)).thenReturn(event);
         when(certificateService.findByEventId(2)).thenReturn(drafts);
-        when(externalCertificateStore.load(2, event)).thenReturn(List.of());
+        when(externalCertificateStore.load(event)).thenReturn(List.of());
         when(templateGeneratorService.generateCertificatePdf(any(Certificate.class)))
                 .thenReturn(new byte[] {1});
         when(mailSender.createMimeMessage())
@@ -136,7 +136,7 @@ class CertificateEmailFlowIntegrationTest {
 
         when(eventService.findById(3)).thenReturn(event);
         when(certificateService.findByEventId(3)).thenReturn(drafts);
-        when(externalCertificateStore.load(3, event)).thenReturn(List.of());
+        when(externalCertificateStore.load(event)).thenReturn(List.of());
         when(templateGeneratorService.generateCertificatePdf(any(Certificate.class)))
                 .thenReturn(new byte[] {1});
         when(mailSender.createMimeMessage())
@@ -174,7 +174,7 @@ class CertificateEmailFlowIntegrationTest {
 
         when(eventService.findById(2)).thenReturn(event);
         when(certificateService.findByEventId(2)).thenReturn(drafts);
-        when(externalCertificateStore.load(2, event)).thenReturn(List.of());
+        when(externalCertificateStore.load(event)).thenReturn(List.of());
         when(templateGeneratorService.generateCertificatePdf(any(Certificate.class)))
                 .thenReturn(new byte[] {1});
         when(mailSender.createMimeMessage())
@@ -222,7 +222,7 @@ class CertificateEmailFlowIntegrationTest {
 
         when(eventService.findById(2)).thenReturn(event);
         when(certificateService.findByEventId(2)).thenReturn(drafts);
-        when(externalCertificateStore.load(2, event)).thenReturn(List.of());
+        when(externalCertificateStore.load(event)).thenReturn(List.of());
         when(lockService.tryAcquire(2)).thenReturn(true);
         when(templateGeneratorService.generateCertificatePdf(any(Certificate.class)))
                 .thenReturn(new byte[] {1});
