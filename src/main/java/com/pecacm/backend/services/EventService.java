@@ -1,15 +1,22 @@
 package com.pecacm.backend.services;
 
+import com.pecacm.backend.constants.Constants;
+import com.pecacm.backend.constants.ErrorConstants;
 import com.pecacm.backend.entities.Event;
+import com.pecacm.backend.entities.IndividualEvent;
+import com.pecacm.backend.entities.TeamEvent;
+import com.pecacm.backend.entities.Template;
 import com.pecacm.backend.entities.Transaction;
 import com.pecacm.backend.entities.User;
 import com.pecacm.backend.enums.Branch;
 import com.pecacm.backend.enums.EventRole;
 import com.pecacm.backend.enums.EventStatus;
 import com.pecacm.backend.exception.AcmException;
+import com.pecacm.backend.factory.TemplateFactory;
 import com.pecacm.backend.model.EndEventDetails;
 import com.pecacm.backend.model.EndEventSidDetails;
 import com.pecacm.backend.model.EventRequest;
+import com.pecacm.backend.model.TeamEventRequest;
 import com.pecacm.backend.repository.EventImageRepository;
 import com.pecacm.backend.repository.EventRepository;
 import com.pecacm.backend.repository.SubgroupRepository;
@@ -21,12 +28,18 @@ import com.pecacm.backend.response.EventUserDetails;
 import com.pecacm.backend.util.RequestUtils;
 import com.pecacm.backend.util.SecurityUtils;
 import jakarta.transaction.Transactional;
+import jakarta.validation.constraints.NotNull;
+
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.util.Pair;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.validation.annotation.Validated;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -36,6 +49,7 @@ import java.util.Optional;
 import java.util.Set;
 
 @Service
+@Validated
 public class EventService {
 
     private final EventRepository eventRepository;
@@ -57,8 +71,6 @@ public class EventService {
         this.imageStorage = imageStorage;
     }
 
-    // TODO : change all GET events to pageable repositories
-
     @Transactional
     public List<EventResponse> getEventsBetweenTwoTimestamps(LocalDate eventsFrom, LocalDate eventsTill, Integer subgroupId, Integer offset, Integer pageSize) {
         LocalDateTime from = eventsFrom.atStartOfDay();
@@ -79,12 +91,9 @@ public class EventService {
         return toResponse(getSingleEvent(eventId));
     }
 
-    public Event getSingleEvent(Integer eventId) {
-        Optional<Event> event = eventRepository.findById(eventId);
-        if (event.isEmpty()) {
-            throw new AcmException("Event doesn't not exist with id :" + eventId, HttpStatus.NOT_FOUND);
-        }
-        return event.get();
+    public Event findById(Integer eventId) {
+        return eventRepository.findById(eventId)
+                .orElseThrow(() -> new AcmException("Event doesn't not exist with id :" + eventId, HttpStatus.NOT_FOUND));
     }
 
     @Transactional
@@ -92,7 +101,49 @@ public class EventService {
         return toResponses(eventRepository.findByBranch(branch,PageRequest.of(offset,pageSize)));
     }
 
-    public EventAttendeesResponse getEventUsersByRole(Integer eventId, EventRole eventRole, PageRequest pageRequest) {
+    public CertificateEventReference findCertificateEventReference(Integer eventId) {
+        boolean teamEvent = eventRepository.isTeamEventById(eventId)
+                .orElseThrow(() -> new AcmException(
+                        "Event doesn't not exist with id :" + eventId, HttpStatus.NOT_FOUND));
+        return new CertificateEventReference(eventRepository.getReferenceById(eventId), teamEvent);
+    }
+
+    public record CertificateEventReference(Event event, boolean teamEvent) {
+    }
+
+    public Page<Event> findAll(Optional<Integer> offset, Optional<Integer> pageSize) {
+        int page = offset.orElse(0);
+        int size = pageSize.orElse(Constants.EVENTS_DEFAULT_PAGE_SIZE);
+        return eventRepository.findAll(PageRequest.of(page, size));
+    }
+
+
+    public Event attachTemplate(Integer eventId, InputStream templatePdf) {
+        return attachTemplate(eventId, templatePdf, null);
+    }
+
+    public Event attachTemplate(Integer eventId, InputStream templatePdf, String templateName) {
+        Event event = findById(eventId);
+        try (InputStream input = templatePdf) {
+            Template template = event.getTemplate() == null ? TemplateFactory.createFor(event) : event.getTemplate();
+            template.setTemplateName(templateName == null || templateName.isBlank()
+                    ? Constants.TEMPLATE_NAME_PREFIX + event.getTitle()
+                    : templateName);
+            template.setTemplatePdf(input.readAllBytes());
+            event.setTemplate(template);
+
+            return eventRepository.save(event);
+        } catch (IOException e) {
+            throw new AcmException(ErrorConstants.TEMPLATE_UPLOAD_FAILED + e.getMessage(),
+                    HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    public List<Event> findEventsByBranch(Branch branch, Integer offset, Integer pageSize) {
+        return eventRepository.findByBranch(branch,PageRequest.of(offset,pageSize));
+    }
+
+    public EventAttendeesResponse findEventUsersByRole(Integer eventId, EventRole eventRole, PageRequest pageRequest) {
         if (eventRole == null) {
             Pair<List<EventUserDetails>, List<EventUserDetails>> organizingTeam = supportService.getNonParticipants(eventId);
             List<EventUserDetails> participants = supportService.getEventParticipants(eventId, pageRequest);
@@ -114,7 +165,10 @@ public class EventService {
 
     @Transactional
     public EventResponse createEvent(EventRequest request) {
-        Event event = Event.builder().status(EventStatus.UPCOMING).build();
+        Event event = request instanceof TeamEventRequest teamRequest
+                ? TeamEvent.builder().teamSize(teamRequest.getTeamSize()).build()
+                : IndividualEvent.builder().build();
+        event.setStatus(EventStatus.UPCOMING);
         applyRequest(event, request);
         return toResponse(eventRepository.save(event));
     }
@@ -123,6 +177,12 @@ public class EventService {
     public EventResponse updateEvent(EventRequest request, Integer eventId) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new AcmException("Event cannot be updated", HttpStatus.BAD_REQUEST));
+        if ((request instanceof TeamEventRequest) != (event instanceof TeamEvent)) {
+            throw new AcmException("Event type cannot be changed", HttpStatus.BAD_REQUEST);
+        }
+        if (request instanceof TeamEventRequest teamRequest && event instanceof TeamEvent teamEvent) {
+            teamEvent.setTeamSize(teamRequest.getTeamSize());
+        }
         applyRequest(event, request);
         return toResponse(eventRepository.save(event));
     }
@@ -205,9 +265,10 @@ public class EventService {
     }
 
     @Transactional
-    public void endEvent(Integer eventId, EndEventDetails endEventDetails) {
+    public void endEvent(int eventId, EndEventDetails endEventDetails) {
 
-        Event event = eventRepository.findById(eventId).orElseThrow(() -> new AcmException("Event not found", HttpStatus.NOT_FOUND));
+        Event event = eventRepository.findById(eventId)
+                        .orElseThrow(() -> new AcmException("Event not found", HttpStatus.NOT_FOUND));
 
         if (event.isEnded()) {
             throw new AcmException("Event has already ended", HttpStatus.BAD_REQUEST);
@@ -226,7 +287,7 @@ public class EventService {
     }
 
     @Transactional
-    public void endEventBySid(Integer eventId, EndEventSidDetails endEventSidDetails) {
+    public void endEventBySid(@NotNull Integer eventId, EndEventSidDetails endEventSidDetails) {
         List<String> participants = userRepository.findBySidIn(endEventSidDetails.getParticipants())
                 .stream()
                 .map(User::getEmail)
@@ -265,8 +326,7 @@ public class EventService {
 
     @Transactional
     public EventResponse getNextEvent(LocalDateTime currDateTime) {
-        Event event = eventRepository.getNearestEvent(currDateTime);
-        return event == null ? null : toResponse(event);
+        return eventRepository.getNearestEvent(currDateTime).map(this::toResponse).orElse(null);
     }
 
     @Transactional

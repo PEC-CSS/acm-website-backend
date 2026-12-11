@@ -1,10 +1,14 @@
 package com.pecacm.backend.entities;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.pecacm.backend.constants.ErrorConstants;
 import com.pecacm.backend.enums.Branch;
 import com.pecacm.backend.enums.EventStatus;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotBlank;
 import lombok.*;
+import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.BatchSize;
 
 import java.time.LocalDateTime;
@@ -13,18 +17,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/*
- * This entity is serialized directly by some endpoints (transactions, support),
- * so everything beyond the basic columns is @JsonIgnore'd and only exposed
- * through EventResponse.
- */
 @Entity
 @Getter
 @Setter
 @NoArgsConstructor
-@AllArgsConstructor
-@Table(name="events", schema = "public")
-@Builder
+@SuperBuilder
+@Table(name = "events", schema = "public")
+@Inheritance(strategy = InheritanceType.JOINED)
+@DiscriminatorColumn(name = "event_type", discriminatorType = DiscriminatorType.STRING)
 public class Event {
 
     @Id
@@ -32,6 +32,7 @@ public class Event {
     @Column(name = "id", unique = true, nullable = false)
     private Integer id;
 
+    @NotBlank(message = ErrorConstants.EVENT_TITLE_REQUIRED)
     @Column(name = "title", nullable = false)
     private String title;
 
@@ -44,7 +45,8 @@ public class Event {
     @Column(name = "end_date")
     private LocalDateTime endDate;
 
-    @Column(name="description", columnDefinition = "TEXT")
+    @NotBlank(message = ErrorConstants.EVENT_DESCRIPTION_REQUIRED)
+    @Column(name = "description", nullable = false, columnDefinition = "TEXT")
     private String description;
 
     @Column(name = "related_link")
@@ -58,8 +60,6 @@ public class Event {
     @Builder.Default
     private boolean ended = false;
 
-<<<<<<< HEAD
-    /* Nullable for rows created before this column existed, see getEffectiveStatus() */
     @JsonIgnore
     @Enumerated(EnumType.STRING)
     @Column(name = "status", length = 32)
@@ -114,10 +114,23 @@ public class Event {
     @Builder.Default
     private List<EventResource> resources = new ArrayList<>();
 
-    /*
-     * COMPLETED and CANCELLED are explicit. UPCOMING / ONGOING follow the start date,
-     * unless the event was manually marked ONGOING.
-     */
+    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @JoinColumn(name = "template_id")
+    private Template template;
+
+    @Column(name = "mailing")
+    @Builder.Default
+    private boolean mailing = false;
+
+    @Column(name = "mailing_started_at")
+    private LocalDateTime mailingStartedAt;
+
+    @JsonIgnore
+    @AssertTrue(message = ErrorConstants.EVENT_END_AFTER_START)
+    public boolean isDateRangeValid() {
+        return startDate == null || endDate == null || endDate.isAfter(startDate);
+    }
+
     @JsonIgnore
     public EventStatus getEffectiveStatus() {
         if (ended) return EventStatus.COMPLETED;
@@ -125,15 +138,14 @@ public class Event {
         if (startDate != null && !startDate.isAfter(LocalDateTime.now())) return EventStatus.ONGOING;
         return EventStatus.UPCOMING;
     }
+
     @JsonIgnore
-    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    @JoinColumn(name = "template_id")
-    private Template template;
+    public boolean isTeamEvent() {
+        return this instanceof TeamEvent;
+    }
 
-    @Column(name = "is_team_event")
-    @Builder.Default
-    private boolean isTeamEvent = false;
-
-    @Column(name = "team_size")
-    private Integer teamSize;
+    @JsonIgnore
+    public Integer getTeamSize() {
+        return this instanceof TeamEvent teamEvent ? teamEvent.getTeamSize() : null;
+    }
 }
