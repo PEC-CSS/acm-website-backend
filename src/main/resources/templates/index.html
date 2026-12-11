@@ -23,6 +23,8 @@
         <div class="col-md-10">
             <div class="card p-5">
                 
+                <div th:if="${error}" class="alert alert-danger py-2 text-center small" th:text="${error}"></div>
+
                 <div class="row">
                     <!-- Step 1: Upload Template -->
                     <div class="col-md-6 border-end">
@@ -30,8 +32,8 @@
                         <form th:action="@{/ui/upload}" method="post" enctype="multipart/form-data">
                             <div class="mb-3">
                                 <label class="form-label fw-semibold">Select Event</label>
-                                <select name="eventId" class="form-select" required>
-                                    <option th:each="event : ${events}" th:value="${event.id}" th:text="${event.title}"></option>
+                                <select name="eventId" class="form-select" data-event-select required>
+                                    <option th:each="event : ${events}" th:value="${event.id}" th:text="${event.title}" th:selected="${event.id == selectedEventId}"></option>
                                 </select>
                             </div>
                             <div class="mb-3">
@@ -49,8 +51,8 @@
                         <form th:action="@{/ui/generate}" method="post">
                             <div class="mb-3">
                                 <label class="form-label fw-semibold small">Event</label>
-                                <select name="eventId" class="form-select form-select-sm" required>
-                                    <option th:each="event : ${events}" th:value="${event.id}" th:text="${event.title}"></option>
+                                <select name="eventId" class="form-select form-select-sm" data-event-select required>
+                                    <option th:each="event : ${events}" th:value="${event.id}" th:text="${event.title}" th:selected="${event.id == selectedEventId}"></option>
                                 </select>
                             </div>
                             <div class="mb-3">
@@ -71,13 +73,15 @@
                                 <label class="form-label fw-semibold small">List (CSV: Name,Email[,Type[,Photo URL]])</label>
                                 <input type="file" name="file" class="form-control form-control-sm" accept=".csv" required>
                                 <div class="form-text" style="font-size: 0.7rem;">
-                                    Team events: Team Name, Members (;), Emails (;), Type
+                                    Team events: Team Name, Members (;), Emails (;), Type<br>
+                                    Type: PARTICIPATION, APPRECIATION, SPECIAL_MENTION, WINNER_1ST, WINNER_2ND, WINNER_3RD<br>
+                                    Registered users are saved; external recipients stay in CSV until mailed.
                                 </div>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label fw-semibold small">Event</label>
-                                <select name="eventId" class="form-select form-select-sm" required>
-                                    <option th:each="event : ${events}" th:value="${event.id}" th:text="${event.title}"></option>
+                                <select name="eventId" class="form-select form-select-sm" data-event-select required>
+                                    <option th:each="event : ${events}" th:value="${event.id}" th:text="${event.title}" th:selected="${event.id == selectedEventId}"></option>
                                 </select>
                             </div>
                             <button type="submit" class="btn btn-success w-100 btn-sm shadow-sm" onclick="return confirm('Trigger mail job from CSV?')">From CSV</button>
@@ -89,8 +93,8 @@
                         <form th:action="@{/ui/send-to-registered}" method="post">
                             <div class="mb-3">
                                 <label class="form-label fw-semibold small">Directly from Event Database</label>
-                                <select name="eventId" class="form-select form-select-sm" required>
-                                    <option th:each="event : ${events}" th:value="${event.id}" th:text="${event.title}"></option>
+                                <select name="eventId" class="form-select form-select-sm" data-event-select required>
+                                    <option th:each="event : ${events}" th:value="${event.id}" th:text="${event.title}" th:selected="${event.id == selectedEventId}"></option>
                                 </select>
                             </div>
                             <button type="submit" class="btn btn-outline-success w-100 btn-sm shadow-sm" onclick="return confirm('Send to all participants currently registered in DB?')">Sync Registered</button>
@@ -103,11 +107,38 @@
             </div>
         </div>
     </div>
+
+    <div class="d-flex justify-content-center align-items-center gap-3 mt-4"
+         th:if="${page != null and page.totalPages > 1}">
+        <a th:if="${!page.first}" class="btn btn-outline-secondary btn-sm"
+           th:href="@{/ui(offset=${page.number - 1}, pageSize=${page.size})}">Previous</a>
+        <span th:if="${page.first}" class="btn btn-outline-secondary btn-sm disabled">Previous</span>
+
+        <span class="text-muted small">
+            Page <span th:text="${page.number + 1}"></span> of <span th:text="${page.totalPages}"></span>
+        </span>
+
+        <a th:if="${!page.last}" class="btn btn-outline-secondary btn-sm"
+           th:href="@{/ui(offset=${page.number + 1}, pageSize=${page.size})}">Next</a>
+        <span th:if="${page.last}" class="btn btn-outline-secondary btn-sm disabled">Next</span>
+    </div>
 </div>
 
 <div class="container text-center text-muted small mt-4">
     <p>&copy; 2026 Association for Computing Machinery Internal Tools</p>
 </div>
+
+<script>
+    // Keep every event dropdown in sync so an upload and a download always
+    // target the same event.
+    document.querySelectorAll('select[data-event-select]').forEach(function (select) {
+        select.addEventListener('change', function () {
+            document.querySelectorAll('select[data-event-select]').forEach(function (other) {
+                other.value = select.value;
+            });
+        });
+    });
+</script>
 
 </body>
 </html>

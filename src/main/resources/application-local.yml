@@ -12,6 +12,7 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
+    defer-datasource-initialization: true
     properties:
       hibernate:
         format_sql: true
@@ -21,17 +22,26 @@ spring:
   mail:
     host: smtp.gmail.com
     port: 587
-    username: your_email
-    password: your_app_password
+    username: ${SMTP_EMAIL:}
+    password: ${SMTP_PASSWORD:}
     properties:
       mail:
         smtp:
           auth: true
           starttls:
             enable: true
-#  sql:
-#    init:
-#      mode: always
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
+  sql:
+    init:
+      mode: always
+
+# Dev-only certificate testing portal (/ui)
+certificates:
+  ui:
+    enabled: true
+
 verify:
   base:
     frontend: http://localhost:3000/

@@ -2,6 +2,7 @@ package com.pecacm.backend.services;
 
 import com.pecacm.backend.entities.AttendanceSession;
 import com.pecacm.backend.entities.Event;
+import com.pecacm.backend.entities.IndividualEvent;
 import com.pecacm.backend.exception.AcmException;
 import com.pecacm.backend.response.AttendanceTokenResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +21,7 @@ class AttendanceTokenServiceTest {
     void setUp() {
         tokenService = new AttendanceTokenService();
 
-        Event event = Event.builder()
+        Event event = IndividualEvent.builder()
                 .id(101)
                 .title("Tech Workshop")
                 .build();

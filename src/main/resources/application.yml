@@ -59,14 +59,28 @@ spring:
           starttls:
             enable: true
             required: true
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
 
+certificates:
+  mail:
+    # Hard limit for a mass-mail job, derived from the batch size:
+    # limit = base-timeout-seconds + per-certificate-seconds * certificate count
+    base-timeout-seconds: ${CERTIFICATE_MAIL_BASE_TIMEOUT_SECONDS:120}
+    per-certificate-seconds: ${CERTIFICATE_MAIL_PER_CERTIFICATE_SECONDS:10}
+    max-timeout-seconds: ${CERTIFICATE_MAIL_MAX_TIMEOUT_SECONDS:3600}
+  ui:
+    # Dev-only certificate testing portal (/ui). Disabled by default so it is
+    # never exposed in production. Enable with the "local" profile or by
+    # setting CERTIFICATE_UI_ENABLED=true.
+    enabled: ${CERTIFICATE_UI_ENABLED:false}
 jwt:
   secret: nyanpasu
 verify:
   base:
     frontend: https://pecacm.in/
   reset:
-    # Frontend route that reads ?token= and collects the new password
     path: forgot-password/change-password
 
 logging:
