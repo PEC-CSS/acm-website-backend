@@ -154,6 +154,7 @@ class CertificateCsvServiceImportTest {
 
     @Test
     void wrapsFileReadFailureAsCertificateCsvUploadException() {
+        when(eventService.findById(1)).thenReturn(event());
         MockMultipartFile unreadableFile = new MockMultipartFile(
                 "file", "certificates.csv", "text/csv", new byte[0]) {
             @Override
@@ -167,7 +168,8 @@ class CertificateCsvServiceImportTest {
 
         assertEquals("Error processing CSV upload", exception.getMessage());
         assertEquals("disk failure", exception.getCause().getMessage());
-        verifyNoInteractions(eventService, massMailLockService);
+        verify(eventService).findById(1);
+        verifyNoInteractions(massMailLockService);
     }
 
     private InputStream stream(String csv) {
