@@ -31,8 +31,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.Optional;
-
 @ExtendWith(MockitoExtension.class)
 class CertificateUIControllerTest {
 
@@ -103,7 +101,7 @@ class CertificateUIControllerTest {
                 .id(id)
                 .title("Demo Individual Certificate Event")
                 .description("Demo event")
-                .template( Optional.of(template) )
+                .template(template)
                 .build();
     }
 }

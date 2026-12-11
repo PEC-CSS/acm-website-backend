@@ -12,23 +12,14 @@ import com.pecacm.backend.response.IndividualEventResponse;
 import com.pecacm.backend.response.TeamEventResponse;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import java.util.Optional;
-
 class EventMapperTest {
 
-    private final EventMapper mapper = eventMapperWithTemplateSupport();
-
-    private EventMapper eventMapperWithTemplateSupport() {
-        EventMapper eventMapper = Mappers.getMapper(EventMapper.class);
-        ReflectionTestUtils.setField(eventMapper, "templateMapper", Mappers.getMapper(TemplateMapper.class));
-        return eventMapper;
-    }
+    private final EventMapper mapper = Mappers.getMapper(EventMapper.class);
 
     @Test
     void mapsIndividualRequestToIndividualEntity() {
@@ -77,7 +68,7 @@ class EventMapperTest {
                 .id(1)
                 .title("Ideathon")
                 .description("A 24 hour hackathon")
-                .template(Optional.of(IndividualTemplate.builder().id(9L).templateName("tmpl").templatePdfPath("/t.pdf").build()))
+                .template(IndividualTemplate.builder().id(9L).templateName("tmpl").templatePdfPath("/t.pdf").build())
                 .build();
 
         EventResponse response = mapper.toResponse(event);

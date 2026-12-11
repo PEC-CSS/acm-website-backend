@@ -28,6 +28,8 @@ import com.pecacm.backend.response.EventUserDetails;
 import com.pecacm.backend.util.RequestUtils;
 import com.pecacm.backend.util.SecurityUtils;
 import jakarta.transaction.Transactional;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotNull;
 
 import org.springframework.data.domain.Page;
@@ -43,10 +45,12 @@ import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @Validated
@@ -59,9 +63,11 @@ public class EventService {
     private final SubgroupRepository subgroupRepository;
     private final EventImageRepository eventImageRepository;
     private final ImageStorage imageStorage;
+    private final Validator validator;
 
     public EventService(EventRepository eventRepository, UserRepository userRepository, TransactionRepository transactionRepository, SupportService supportService,
-                        SubgroupRepository subgroupRepository, EventImageRepository eventImageRepository, ImageStorage imageStorage) {
+                        SubgroupRepository subgroupRepository, EventImageRepository eventImageRepository, ImageStorage imageStorage,
+                        Validator validator) {
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
         this.transactionRepository = transactionRepository;
@@ -69,6 +75,7 @@ public class EventService {
         this.subgroupRepository = subgroupRepository;
         this.eventImageRepository = eventImageRepository;
         this.imageStorage = imageStorage;
+        this.validator = validator;
     }
 
     @Transactional
@@ -125,7 +132,9 @@ public class EventService {
     public Event attachTemplate(Integer eventId, InputStream templatePdf, String templateName) {
         Event event = findById(eventId);
         try (InputStream input = templatePdf) {
-            Template template = event.getTemplate() == null ? TemplateFactory.createFor(event) : event.getTemplate();
+            Template template = event.getTemplate() == null
+                    ? TemplateFactory.createFor(event)
+                    : event.getTemplate();
             template.setTemplateName(templateName == null || templateName.isBlank()
                     ? Constants.TEMPLATE_NAME_PREFIX + event.getTitle()
                     : templateName);
@@ -170,7 +179,7 @@ public class EventService {
                 : IndividualEvent.builder().build();
         event.setStatus(EventStatus.UPCOMING);
         applyRequest(event, request);
-        return toResponse(eventRepository.save(event));
+        return toResponse(save(event));
     }
 
     @Transactional
@@ -184,7 +193,19 @@ public class EventService {
             teamEvent.setTeamSize(teamRequest.getTeamSize());
         }
         applyRequest(event, request);
-        return toResponse(eventRepository.save(event));
+        return toResponse(save(event));
+    }
+
+    public Event save(Event event) {
+        Set<ConstraintViolation<Event>> violations = validator.validate(event);
+        if (!violations.isEmpty()) {
+            String message = violations.stream()
+                    .sorted(Comparator.comparing(violation -> violation.getPropertyPath().toString()))
+                    .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
+                    .collect(Collectors.joining("; "));
+            throw new AcmException(message, HttpStatus.BAD_REQUEST);
+        }
+        return eventRepository.save(event);
     }
 
     /* Not @Transactional: constraint violations must surface inside the try block */

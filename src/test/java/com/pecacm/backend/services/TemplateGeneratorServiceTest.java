@@ -27,7 +27,6 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -83,7 +82,7 @@ class TemplateGeneratorServiceTest {
         Event event = TeamEvent.builder()
                 .id(1)
                 .title("Ideathon 3.0")
-                .template(Optional.of(template))
+                .template(template)
                 .build();
 
         return TeamCertificate.builder()

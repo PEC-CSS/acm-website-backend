@@ -5,7 +5,8 @@ import com.pecacm.backend.entities.TeamEvent;
 import com.pecacm.backend.entities.TeamTemplate;
 import com.pecacm.backend.entities.Template;
 import com.pecacm.backend.mapper.EventMapperImpl;
-import com.pecacm.backend.mapper.TemplateMapperImpl;
+import com.pecacm.backend.response.EventResponse;
+import com.pecacm.backend.response.IndividualEventResponse;
 import com.pecacm.backend.services.EventService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -24,8 +24,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-import java.util.Optional;
 
 @ExtendWith(MockitoExtension.class)
 class EventsControllerTest {
@@ -38,8 +36,6 @@ class EventsControllerTest {
     @BeforeEach
     void setUp() {
         EventMapperImpl eventMapper = new EventMapperImpl();
-        ReflectionTestUtils.setField(eventMapper, "templateMapper", new TemplateMapperImpl());
-
         EventsController controller = new EventsController(eventService, eventMapper);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
@@ -50,9 +46,9 @@ class EventsControllerTest {
                 .id(1)
                 .title("Ideathon")
                 .teamSize(3)
-                .template(Optional.of( TeamTemplate.builder().id(2L).templateName("tmpl").build()   ))
+                .template(TeamTemplate.builder().id(2L).templateName("tmpl").build())
                 .build();
-        when(eventService.findById(1)).thenReturn(event);
+        when(eventService.getEventResponse(1)).thenReturn(EventResponse.from(event, false));
 
         mockMvc.perform(get("/events/1"))
                 .andExpect(status().isOk())
@@ -64,11 +60,8 @@ class EventsControllerTest {
 
     @Test
     void createEventAcceptsRequestDtoAndReturnsResponse() throws Exception {
-        when(eventService.save(any(Event.class))).thenAnswer(invocation -> {
-            Event created = invocation.getArgument(0);
-            created.setId(7);
-            return created;
-        });
+        when(eventService.createEvent(any())).thenReturn(IndividualEventResponse.builder()
+                .id(7).title("Ideathon").build());
 
         mockMvc.perform(post("/events")
                         .contentType(MediaType.APPLICATION_JSON)

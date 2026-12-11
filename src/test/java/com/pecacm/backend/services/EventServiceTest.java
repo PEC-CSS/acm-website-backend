@@ -6,8 +6,11 @@ import com.pecacm.backend.entities.IndividualEvent;
 import com.pecacm.backend.entities.Template;
 import com.pecacm.backend.exception.AcmException;
 import com.pecacm.backend.repository.EventRepository;
+import com.pecacm.backend.repository.EventImageRepository;
+import com.pecacm.backend.repository.SubgroupRepository;
 import com.pecacm.backend.repository.TransactionRepository;
 import com.pecacm.backend.repository.UserRepository;
+import com.pecacm.backend.services.ImageStorage;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,13 +53,23 @@ class EventServiceTest {
     @Mock
     private SupportService supportService;
 
+    @Mock
+    private SubgroupRepository subgroupRepository;
+
+    @Mock
+    private EventImageRepository eventImageRepository;
+
+    @Mock
+    private ImageStorage imageStorage;
+
     @InjectMocks
     private EventService eventService;
 
     @BeforeEach
     void setUp() {
         Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
-        eventService = new EventService(eventRepository, userRepository, transactionRepository, supportService, validator);
+        eventService = new EventService(eventRepository, userRepository, transactionRepository, supportService,
+                subgroupRepository, eventImageRepository, imageStorage, validator);
     }
 
     @Test
@@ -67,7 +80,7 @@ class EventServiceTest {
         when(eventRepository.findAll(PageRequest.of(0, Constants.EVENTS_DEFAULT_PAGE_SIZE)))
                 .thenReturn(expected);
 
-        Page<Event> page = eventService.findAll(null, null);
+        Page<Event> page = eventService.findAll(Optional.empty(), Optional.empty());
 
         assertEquals(expected, page);
     }
@@ -78,7 +91,7 @@ class EventServiceTest {
 
         when(eventRepository.findAll(PageRequest.of(2, 5))).thenReturn(expected);
 
-        Page<Event> page = eventService.findAll(2, 5);
+        Page<Event> page = eventService.findAll(Optional.of(2), Optional.of(5));
 
         assertEquals(expected, page);
     }
@@ -108,7 +121,7 @@ class EventServiceTest {
 
     @Test
     void attachTemplateStoresPdfBytesOnTheTemplateEntity() {
-        Event event = IndividualEvent.builder().id(1).title("Ideathon").template(Optional.empty()).build();
+        Event event = IndividualEvent.builder().id(1).title("Ideathon").build();
         byte[] pdf = "%PDF-template".getBytes();
         when(eventRepository.findById(1)).thenReturn(Optional.of(event));
         when(eventRepository.save(event)).thenReturn(event);
@@ -116,7 +129,7 @@ class EventServiceTest {
         Event updatedEvent = eventService.attachTemplate(
                 1, new ByteArrayInputStream(pdf), "template.pdf");
 
-        Template template = updatedEvent.getTemplate().orElseThrow();
+        Template template = updatedEvent.getTemplate();
         assertEquals("template.pdf", template.getTemplateName());
         assertArrayEquals(pdf, template.getTemplatePdf());
         verify(eventRepository).save(event);
