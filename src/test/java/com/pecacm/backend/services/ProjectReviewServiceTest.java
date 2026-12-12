@@ -18,6 +18,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.UUID;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -38,9 +40,12 @@ class ProjectReviewServiceTest {
     @InjectMocks
     private ProjectReviewService reviewService;
 
+    private static final UUID PROJECT_ID = UUID.randomUUID();
+    private static final UUID REVIEW_ID = UUID.randomUUID();
+
     private final User author = User.builder().id(5).email("author@pec.edu.in").build();
-    private final Project project = Project.builder().id(10).owner(User.builder().id(1).email("owner@pec.edu.in").build()).build();
-    private final ProjectReview review = ProjectReview.builder().id(1).project(project).user(author).rating(4).build();
+    private final Project project = Project.builder().id(PROJECT_ID).owner(User.builder().id(1).email("owner@pec.edu.in").build()).build();
+    private final ProjectReview review = ProjectReview.builder().id(REVIEW_ID).project(project).user(author).rating(4).build();
 
     @AfterEach
     void clearContext() {
@@ -59,9 +64,9 @@ class ProjectReviewServiceTest {
     @Test
     void ownerCannotReviewOwnProject() {
         loginAs("owner@pec.edu.in", "Member");
-        when(projectRepository.findById(10)).thenReturn(Optional.of(project));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
 
-        AcmException ex = assertThrows(AcmException.class, () -> reviewService.addReview(10, new ProjectReviewRequest(5, "great")));
+        AcmException ex = assertThrows(AcmException.class, () -> reviewService.addReview(PROJECT_ID, new ProjectReviewRequest(5, "great")));
         assertEquals(HttpStatus.FORBIDDEN, statusOf(ex));
         verify(reviewRepository, never()).saveAndFlush(any());
     }
@@ -69,18 +74,18 @@ class ProjectReviewServiceTest {
     @Test
     void secondReviewIsRejected() {
         loginAs("author@pec.edu.in", "Member");
-        when(projectRepository.findById(10)).thenReturn(Optional.of(project));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(userService.getUserByEmail("author@pec.edu.in")).thenReturn(author);
-        when(reviewRepository.existsByProjectIdAndUserId(10, 5)).thenReturn(true);
+        when(reviewRepository.existsByProjectIdAndUserId(PROJECT_ID, 5)).thenReturn(true);
 
-        AcmException ex = assertThrows(AcmException.class, () -> reviewService.addReview(10, new ProjectReviewRequest(3, null)));
+        AcmException ex = assertThrows(AcmException.class, () -> reviewService.addReview(PROJECT_ID, new ProjectReviewRequest(3, null)));
         assertEquals(HttpStatus.CONFLICT, statusOf(ex));
     }
 
     @Test
     void ratingOutsideRangeIsRejected() {
         for (Integer rating : new Integer[]{null, 0, 6}) {
-            AcmException ex = assertThrows(AcmException.class, () -> reviewService.addReview(10, new ProjectReviewRequest(rating, null)));
+            AcmException ex = assertThrows(AcmException.class, () -> reviewService.addReview(PROJECT_ID, new ProjectReviewRequest(rating, null)));
             assertEquals(HttpStatus.BAD_REQUEST, statusOf(ex));
         }
     }
@@ -88,19 +93,19 @@ class ProjectReviewServiceTest {
     @Test
     void otherMemberCannotEditOrDelete() {
         loginAs("other@pec.edu.in", "Member");
-        when(reviewRepository.findByIdAndProjectId(1, 10)).thenReturn(Optional.of(review));
+        when(reviewRepository.findByIdAndProjectId(REVIEW_ID, PROJECT_ID)).thenReturn(Optional.of(review));
 
-        assertEquals(HttpStatus.FORBIDDEN, statusOf(assertThrows(AcmException.class, () -> reviewService.updateReview(10, 1, new ProjectReviewRequest(1, null)))));
-        assertEquals(HttpStatus.FORBIDDEN, statusOf(assertThrows(AcmException.class, () -> reviewService.deleteReview(10, 1))));
+        assertEquals(HttpStatus.FORBIDDEN, statusOf(assertThrows(AcmException.class, () -> reviewService.updateReview(PROJECT_ID, REVIEW_ID, new ProjectReviewRequest(1, null)))));
+        assertEquals(HttpStatus.FORBIDDEN, statusOf(assertThrows(AcmException.class, () -> reviewService.deleteReview(PROJECT_ID, REVIEW_ID))));
     }
 
     @Test
     void executiveBodyCanDeleteButNotEdit() {
         loginAs("eb@pec.edu.in", "ExecutiveBody");
-        when(reviewRepository.findByIdAndProjectId(1, 10)).thenReturn(Optional.of(review));
+        when(reviewRepository.findByIdAndProjectId(REVIEW_ID, PROJECT_ID)).thenReturn(Optional.of(review));
 
-        assertThrows(AcmException.class, () -> reviewService.updateReview(10, 1, new ProjectReviewRequest(1, null)));
-        reviewService.deleteReview(10, 1);
+        assertThrows(AcmException.class, () -> reviewService.updateReview(PROJECT_ID, REVIEW_ID, new ProjectReviewRequest(1, null)));
+        reviewService.deleteReview(PROJECT_ID, REVIEW_ID);
         verify(reviewRepository).delete(review);
     }
 }

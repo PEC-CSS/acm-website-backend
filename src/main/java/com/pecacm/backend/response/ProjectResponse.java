@@ -5,9 +5,10 @@ import com.pecacm.backend.entities.ProjectImage;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 public record ProjectResponse(
-        Integer id,
+        UUID id,
         String title,
         String description,
         List<String> techStack,

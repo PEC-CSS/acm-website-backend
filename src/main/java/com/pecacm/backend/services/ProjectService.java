@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class ProjectService {
@@ -35,17 +36,17 @@ public class ProjectService {
     private final ProjectReviewRepository reviewRepository;
     private final ProjectUpvoteRepository upvoteRepository;
     private final UserService userService;
-    private final CloudinaryService cloudinaryService;
+    private final ImageStorage imageStorage;
 
     public ProjectService(ProjectRepository projectRepository, ProjectImageRepository projectImageRepository,
                           ProjectReviewRepository reviewRepository, ProjectUpvoteRepository upvoteRepository,
-                          UserService userService, CloudinaryService cloudinaryService) {
+                          UserService userService, ImageStorage imageStorage) {
         this.projectRepository = projectRepository;
         this.projectImageRepository = projectImageRepository;
         this.reviewRepository = reviewRepository;
         this.upvoteRepository = upvoteRepository;
         this.userService = userService;
-        this.cloudinaryService = cloudinaryService;
+        this.imageStorage = imageStorage;
     }
 
     @Transactional(readOnly = true)
@@ -73,7 +74,7 @@ public class ProjectService {
     }
 
     @Transactional(readOnly = true)
-    public ProjectResponse getProjectResponse(Integer projectId) {
+    public ProjectResponse getProjectResponse(UUID projectId) {
         return toResponse(findProject(projectId), currentUser());
     }
 
@@ -86,7 +87,7 @@ public class ProjectService {
     }
 
     @Transactional
-    public ProjectResponse updateProject(Integer projectId, ProjectRequest request) {
+    public ProjectResponse updateProject(UUID projectId, ProjectRequest request) {
         Project project = findProject(projectId);
         if (!isOwner(project)) {
             throw new AcmException("Only the owner can edit a project", HttpStatus.FORBIDDEN);
@@ -96,21 +97,21 @@ public class ProjectService {
     }
 
     /* Not @Transactional: constraint violations must surface inside the try block */
-    public void deleteProject(Integer projectId) {
+    public void deleteProject(UUID projectId) {
         Project project = findProject(projectId);
         if (!isOwner(project) && !SecurityUtils.isEbOrAbove()) {
             throw new AcmException("You cannot delete this project", HttpStatus.FORBIDDEN);
         }
-        List<String> imagePublicIds = projectImageRepository.findPublicIdsByProjectId(projectId);
+        List<String> imageKeys = projectImageRepository.findStorageKeysByProjectId(projectId);
         try {
             projectRepository.deleteById(projectId);
         } catch (Exception ex) {
             throw new AcmException("Project cannot be deleted, projectId=" + projectId, HttpStatus.BAD_REQUEST);
         }
-        imagePublicIds.forEach(cloudinaryService::deleteQuietly);
+        imageKeys.forEach(imageStorage::deleteQuietly);
     }
 
-    public Project findProject(Integer projectId) {
+    public Project findProject(UUID projectId) {
         return projectRepository.findById(projectId)
                 .orElseThrow(() -> new AcmException("Project not found", HttpStatus.NOT_FOUND));
     }

@@ -15,6 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 /* Images attached to a project; only the project owner can change them */
 @Service
@@ -26,26 +27,26 @@ public class ProjectMediaService {
 
     private final ProjectRepository projectRepository;
     private final ProjectImageRepository projectImageRepository;
-    private final CloudinaryService cloudinaryService;
+    private final ImageStorage imageStorage;
     private final TransactionTemplate transactionTemplate;
 
     public ProjectMediaService(ProjectRepository projectRepository, ProjectImageRepository projectImageRepository,
-                               CloudinaryService cloudinaryService, PlatformTransactionManager transactionManager) {
+                               ImageStorage imageStorage, PlatformTransactionManager transactionManager) {
         this.projectRepository = projectRepository;
         this.projectImageRepository = projectImageRepository;
-        this.cloudinaryService = cloudinaryService;
+        this.imageStorage = imageStorage;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    /* The upload runs outside the transaction, so a slow Cloudinary call does not hold a DB connection */
-    public ProjectImageResponse addImage(Integer projectId, MultipartFile file, boolean isCover, Integer displayOrder) {
+    /* The upload runs outside the transaction, so a slow upload does not hold a DB connection */
+    public ProjectImageResponse addImage(UUID projectId, MultipartFile file, boolean isCover, Integer displayOrder) {
         if (file == null || file.isEmpty() || file.getContentType() == null || !IMAGE_TYPES.contains(file.getContentType())) {
             throw new AcmException("A JPEG, PNG, WEBP or GIF image is required", HttpStatus.BAD_REQUEST);
         }
         // fail before uploading if the caller is not allowed to add the image
         transactionTemplate.executeWithoutResult(status -> checkCanAdd(findOwnedProject(projectId)));
 
-        CloudinaryService.UploadedImage uploaded = cloudinaryService.upload(file, FOLDER);
+        ImageStorage.StoredImage uploaded = imageStorage.upload(file, FOLDER);
         try {
             return transactionTemplate.execute(status -> {
                 Project project = findOwnedProject(projectId);
@@ -57,7 +58,7 @@ public class ProjectMediaService {
                 ProjectImage image = projectImageRepository.save(ProjectImage.builder()
                         .project(project)
                         .imageUrl(uploaded.url())
-                        .publicId(uploaded.publicId())
+                        .storageKey(uploaded.key())
                         .cover(makeCover)
                         .displayOrder(displayOrder != null
                                 ? displayOrder
@@ -67,33 +68,33 @@ public class ProjectMediaService {
                 return ProjectImageResponse.from(image);
             });
         } catch (RuntimeException ex) {
-            cloudinaryService.deleteQuietly(uploaded.publicId());
+            imageStorage.deleteQuietly(uploaded.key());
             throw ex;
         }
     }
 
-    public void deleteImage(Integer projectId, Integer imageId) {
-        String publicId = transactionTemplate.execute(status -> {
+    public void deleteImage(UUID projectId, UUID imageId) {
+        String storageKey = transactionTemplate.execute(status -> {
             List<ProjectImage> images = findOwnedProject(projectId).getImages();
             ProjectImage image = findImage(images, imageId);
             images.remove(image); // orphanRemoval deletes the row
             if (image.isCover() && !images.isEmpty()) {
                 images.get(0).setCover(true);
             }
-            return image.getPublicId();
+            return image.getStorageKey();
         });
-        cloudinaryService.deleteQuietly(publicId);
+        imageStorage.deleteQuietly(storageKey);
     }
 
     @Transactional
-    public ProjectImageResponse setCover(Integer projectId, Integer imageId) {
+    public ProjectImageResponse setCover(UUID projectId, UUID imageId) {
         List<ProjectImage> images = findOwnedProject(projectId).getImages();
         ProjectImage cover = findImage(images, imageId);
         images.forEach(image -> image.setCover(image == cover));
         return ProjectImageResponse.from(cover);
     }
 
-    private Project findOwnedProject(Integer projectId) {
+    private Project findOwnedProject(UUID projectId) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new AcmException("Project not found", HttpStatus.NOT_FOUND));
         if (!ProjectService.isOwner(project)) {
@@ -108,7 +109,7 @@ public class ProjectMediaService {
         }
     }
 
-    private static ProjectImage findImage(List<ProjectImage> images, Integer imageId) {
+    private static ProjectImage findImage(List<ProjectImage> images, UUID imageId) {
         return images.stream()
                 .filter(image -> image.getId().equals(imageId))
                 .findFirst()

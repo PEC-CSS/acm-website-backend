@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import java.util.UUID;
 
 @Entity
 @Getter
@@ -15,9 +16,9 @@ import org.hibernate.annotations.OnDeleteAction;
 public class ProjectImage {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id")
-    private Integer id;
+    private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "project_id", nullable = false)
@@ -27,9 +28,9 @@ public class ProjectImage {
     @Column(name = "image_url", nullable = false, columnDefinition = "TEXT")
     private String imageUrl;
 
-    /* Cloudinary public id, needed to delete the asset */
-    @Column(name = "public_id", nullable = false)
-    private String publicId;
+    /* Opaque key from the ImageStorage provider, needed to delete the file */
+    @Column(name = "storage_key", nullable = false)
+    private String storageKey;
 
     @Column(name = "is_cover", nullable = false)
     private boolean cover;

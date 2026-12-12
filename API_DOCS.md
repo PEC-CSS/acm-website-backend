@@ -300,7 +300,7 @@ One per event.
 
 ## Project Showcase
 
-All endpoints need a logged-in Member+. Image uploads need the `CLOUDINARY_URL` environment variable.
+All endpoints need a logged-in Member+. Project, image, review and comment ids are UUIDs. Image uploads go through the `ImageStorage` interface (currently backed by Cloudinary, so they need the `CLOUDINARY_URL` environment variable).
 
 ### Projects
 

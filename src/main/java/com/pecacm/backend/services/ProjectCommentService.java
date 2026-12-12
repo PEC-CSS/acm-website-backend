@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class ProjectCommentService {
@@ -32,7 +33,7 @@ public class ProjectCommentService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProjectCommentResponse> getComments(Integer projectId, PageRequest pageRequest) {
+    public List<ProjectCommentResponse> getComments(UUID projectId, PageRequest pageRequest) {
         if (!projectRepository.existsById(projectId)) {
             throw new AcmException("Project not found", HttpStatus.NOT_FOUND);
         }
@@ -41,7 +42,7 @@ public class ProjectCommentService {
     }
 
     @Transactional
-    public ProjectCommentResponse addComment(Integer projectId, CommentRequest request) {
+    public ProjectCommentResponse addComment(UUID projectId, CommentRequest request) {
         String content = validContent(request);
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new AcmException("Project not found", HttpStatus.NOT_FOUND));
@@ -54,7 +55,7 @@ public class ProjectCommentService {
     }
 
     @Transactional
-    public ProjectCommentResponse updateComment(Integer projectId, Integer commentId, CommentRequest request) {
+    public ProjectCommentResponse updateComment(UUID projectId, UUID commentId, CommentRequest request) {
         ProjectComment comment = findComment(projectId, commentId);
         if (!isOwner(comment)) {
             throw new AcmException("Only the author can edit a comment", HttpStatus.FORBIDDEN);
@@ -64,7 +65,7 @@ public class ProjectCommentService {
     }
 
     @Transactional
-    public void deleteComment(Integer projectId, Integer commentId) {
+    public void deleteComment(UUID projectId, UUID commentId) {
         ProjectComment comment = findComment(projectId, commentId);
         if (!isOwner(comment) && !SecurityUtils.isEbOrAbove()) {
             throw new AcmException("You cannot delete this comment", HttpStatus.FORBIDDEN);
@@ -72,7 +73,7 @@ public class ProjectCommentService {
         commentRepository.delete(comment);
     }
 
-    private ProjectComment findComment(Integer projectId, Integer commentId) {
+    private ProjectComment findComment(UUID projectId, UUID commentId) {
         return commentRepository.findByIdAndProjectId(commentId, projectId)
                 .orElseThrow(() -> new AcmException("Comment not found", HttpStatus.NOT_FOUND));
     }

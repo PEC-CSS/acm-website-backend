@@ -11,6 +11,7 @@ import com.pecacm.backend.util.SecurityUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.UUID;
 
 @Service
 public class ProjectUpvoteService {
@@ -29,7 +30,7 @@ public class ProjectUpvoteService {
     }
 
     @Transactional
-    public ProjectResponse upvote(Integer projectId) {
+    public ProjectResponse upvote(UUID projectId) {
         Project project = findProject(projectId);
         User user = userService.getUserByEmail(SecurityUtils.currentEmail());
         if (upvoteRepository.existsByProjectIdAndUserId(projectId, user.getId())) {
@@ -40,7 +41,7 @@ public class ProjectUpvoteService {
     }
 
     @Transactional
-    public ProjectResponse removeUpvote(Integer projectId) {
+    public ProjectResponse removeUpvote(UUID projectId) {
         Project project = findProject(projectId);
         User user = userService.getUserByEmail(SecurityUtils.currentEmail());
         ProjectUpvote upvote = upvoteRepository.findByProjectIdAndUserId(projectId, user.getId())
@@ -50,7 +51,7 @@ public class ProjectUpvoteService {
         return projectService.toResponse(project, user);
     }
 
-    private Project findProject(Integer projectId) {
+    private Project findProject(UUID projectId) {
         return projectRepository.findById(projectId)
                 .orElseThrow(() -> new AcmException("Project not found", HttpStatus.NOT_FOUND));
     }

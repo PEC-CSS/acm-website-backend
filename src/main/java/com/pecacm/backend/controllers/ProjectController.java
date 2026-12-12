@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.UUID;
 
 /* Project showcase: listings, images and upvotes */
 @RestController
@@ -52,7 +53,7 @@ public class ProjectController {
 
     @GetMapping("/{projectId}")
     @PreAuthorize(Constants.HAS_ROLE_MEMBER_AND_ABOVE)
-    public ResponseEntity<ProjectResponse> getProject(@PathVariable Integer projectId) {
+    public ResponseEntity<ProjectResponse> getProject(@PathVariable UUID projectId) {
         return ResponseEntity.ok(projectService.getProjectResponse(projectId));
     }
 
@@ -64,20 +65,20 @@ public class ProjectController {
 
     @PutMapping("/{projectId}")
     @PreAuthorize(Constants.HAS_ROLE_MEMBER_AND_ABOVE)
-    public ResponseEntity<ProjectResponse> updateProject(@PathVariable Integer projectId, @RequestBody ProjectRequest request) {
+    public ResponseEntity<ProjectResponse> updateProject(@PathVariable UUID projectId, @RequestBody ProjectRequest request) {
         return ResponseEntity.ok(projectService.updateProject(projectId, request));
     }
 
     @DeleteMapping("/{projectId}")
     @PreAuthorize(Constants.HAS_ROLE_MEMBER_AND_ABOVE)
-    public ResponseEntity<Void> deleteProject(@PathVariable Integer projectId) {
+    public ResponseEntity<Void> deleteProject(@PathVariable UUID projectId) {
         projectService.deleteProject(projectId);
         return ResponseEntity.ok().build();
     }
 
     @PostMapping(value = "/{projectId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize(Constants.HAS_ROLE_MEMBER_AND_ABOVE)
-    public ResponseEntity<ProjectImageResponse> addImage(@PathVariable Integer projectId,
+    public ResponseEntity<ProjectImageResponse> addImage(@PathVariable UUID projectId,
                                                          @RequestParam("file") MultipartFile file,
                                                          @RequestParam(value = "isCover", defaultValue = "false") boolean isCover,
                                                          @RequestParam(value = "displayOrder", required = false) Integer displayOrder) {
@@ -86,26 +87,26 @@ public class ProjectController {
 
     @DeleteMapping("/{projectId}/images/{imageId}")
     @PreAuthorize(Constants.HAS_ROLE_MEMBER_AND_ABOVE)
-    public ResponseEntity<Void> deleteImage(@PathVariable Integer projectId, @PathVariable Integer imageId) {
+    public ResponseEntity<Void> deleteImage(@PathVariable UUID projectId, @PathVariable UUID imageId) {
         mediaService.deleteImage(projectId, imageId);
         return ResponseEntity.ok().build();
     }
 
     @PatchMapping("/{projectId}/images/{imageId}/cover")
     @PreAuthorize(Constants.HAS_ROLE_MEMBER_AND_ABOVE)
-    public ResponseEntity<ProjectImageResponse> setCover(@PathVariable Integer projectId, @PathVariable Integer imageId) {
+    public ResponseEntity<ProjectImageResponse> setCover(@PathVariable UUID projectId, @PathVariable UUID imageId) {
         return ResponseEntity.ok(mediaService.setCover(projectId, imageId));
     }
 
     @PostMapping("/{projectId}/upvote")
     @PreAuthorize(Constants.HAS_ROLE_MEMBER_AND_ABOVE)
-    public ResponseEntity<ProjectResponse> upvote(@PathVariable Integer projectId) {
+    public ResponseEntity<ProjectResponse> upvote(@PathVariable UUID projectId) {
         return ResponseEntity.ok(upvoteService.upvote(projectId));
     }
 
     @DeleteMapping("/{projectId}/upvote")
     @PreAuthorize(Constants.HAS_ROLE_MEMBER_AND_ABOVE)
-    public ResponseEntity<ProjectResponse> removeUpvote(@PathVariable Integer projectId) {
+    public ResponseEntity<ProjectResponse> removeUpvote(@PathVariable UUID projectId) {
         return ResponseEntity.ok(upvoteService.removeUpvote(projectId));
     }
 }

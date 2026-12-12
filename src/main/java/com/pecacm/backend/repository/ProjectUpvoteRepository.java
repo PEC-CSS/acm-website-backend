@@ -4,11 +4,12 @@ import com.pecacm.backend.entities.ProjectUpvote;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
+import java.util.UUID;
 
-public interface ProjectUpvoteRepository extends JpaRepository<ProjectUpvote, Integer> {
-    long countByProjectId(Integer projectId);
+public interface ProjectUpvoteRepository extends JpaRepository<ProjectUpvote, UUID> {
+    long countByProjectId(UUID projectId);
 
-    boolean existsByProjectIdAndUserId(Integer projectId, Integer userId);
+    boolean existsByProjectIdAndUserId(UUID projectId, Integer userId);
 
-    Optional<ProjectUpvote> findByProjectIdAndUserId(Integer projectId, Integer userId);
+    Optional<ProjectUpvote> findByProjectIdAndUserId(UUID projectId, Integer userId);
 }

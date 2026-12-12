@@ -3,10 +3,11 @@ package com.pecacm.backend.response;
 import com.pecacm.backend.entities.ProjectComment;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 public record ProjectCommentResponse(
-        Integer id,
-        Integer projectId,
+        UUID id,
+        UUID projectId,
         UserSummary user,
         String content,
         LocalDateTime createdAt,

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class ProjectReviewService {
@@ -32,7 +33,7 @@ public class ProjectReviewService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProjectReviewResponse> getReviews(Integer projectId, PageRequest pageRequest) {
+    public List<ProjectReviewResponse> getReviews(UUID projectId, PageRequest pageRequest) {
         if (!projectRepository.existsById(projectId)) {
             throw projectNotFound();
         }
@@ -41,7 +42,7 @@ public class ProjectReviewService {
     }
 
     @Transactional
-    public ProjectReviewResponse addReview(Integer projectId, ProjectReviewRequest request) {
+    public ProjectReviewResponse addReview(UUID projectId, ProjectReviewRequest request) {
         validate(request);
         Project project = projectRepository.findById(projectId).orElseThrow(ProjectReviewService::projectNotFound);
         if (ProjectService.isOwner(project)) {
@@ -61,7 +62,7 @@ public class ProjectReviewService {
     }
 
     @Transactional
-    public ProjectReviewResponse updateReview(Integer projectId, Integer reviewId, ProjectReviewRequest request) {
+    public ProjectReviewResponse updateReview(UUID projectId, UUID reviewId, ProjectReviewRequest request) {
         validate(request);
         ProjectReview review = findReview(projectId, reviewId);
         if (!isOwner(review)) {
@@ -73,7 +74,7 @@ public class ProjectReviewService {
     }
 
     @Transactional
-    public void deleteReview(Integer projectId, Integer reviewId) {
+    public void deleteReview(UUID projectId, UUID reviewId) {
         ProjectReview review = findReview(projectId, reviewId);
         if (!isOwner(review) && !SecurityUtils.isEbOrAbove()) {
             throw new AcmException("You cannot delete this review", HttpStatus.FORBIDDEN);
@@ -81,7 +82,7 @@ public class ProjectReviewService {
         reviewRepository.delete(review);
     }
 
-    private ProjectReview findReview(Integer projectId, Integer reviewId) {
+    private ProjectReview findReview(UUID projectId, UUID reviewId) {
         return reviewRepository.findByIdAndProjectId(reviewId, projectId)
                 .orElseThrow(() -> new AcmException("Review not found", HttpStatus.NOT_FOUND));
     }

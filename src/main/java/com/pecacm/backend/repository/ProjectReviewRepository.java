@@ -8,16 +8,17 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
-public interface ProjectReviewRepository extends JpaRepository<ProjectReview, Integer> {
-    List<ProjectReview> findByProjectIdOrderByCreatedAtDescIdDesc(Integer projectId, PageRequest pageRequest);
+public interface ProjectReviewRepository extends JpaRepository<ProjectReview, UUID> {
+    List<ProjectReview> findByProjectIdOrderByCreatedAtDescIdDesc(UUID projectId, PageRequest pageRequest);
 
-    Optional<ProjectReview> findByIdAndProjectId(Integer id, Integer projectId);
+    Optional<ProjectReview> findByIdAndProjectId(UUID id, UUID projectId);
 
-    boolean existsByProjectIdAndUserId(Integer projectId, Integer userId);
+    boolean existsByProjectIdAndUserId(UUID projectId, Integer userId);
 
-    long countByProjectId(Integer projectId);
+    long countByProjectId(UUID projectId);
 
     @Query("SELECT AVG(r.rating) FROM ProjectReview r WHERE r.project.id = :projectId")
-    Double findAverageRating(@Param("projectId") Integer projectId);
+    Double findAverageRating(@Param("projectId") UUID projectId);
 }
