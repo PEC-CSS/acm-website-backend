@@ -25,22 +25,23 @@ import java.util.Set;
 @Service
 public class EventMediaService {
 
+    private static final String FOLDER = "acm/events";
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/webp", "image/gif");
 
     private final EventRepository eventRepository;
     private final EventImageRepository eventImageRepository;
-    private final CloudinaryService cloudinaryService;
+    private final ImageStorage imageStorage;
     private final TransactionTemplate transactionTemplate;
 
     public EventMediaService(EventRepository eventRepository, EventImageRepository eventImageRepository,
-                             CloudinaryService cloudinaryService, PlatformTransactionManager transactionManager) {
+                             ImageStorage imageStorage, PlatformTransactionManager transactionManager) {
         this.eventRepository = eventRepository;
         this.eventImageRepository = eventImageRepository;
-        this.cloudinaryService = cloudinaryService;
+        this.imageStorage = imageStorage;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    /* The upload runs outside the transaction, so a slow Cloudinary call does not hold a DB connection */
+    /* The upload runs outside the transaction, so a slow upload does not hold a DB connection */
     public EventImageResponse addImage(Integer eventId, MultipartFile file, boolean isCover, Integer displayOrder) {
         if (file == null || file.isEmpty() || file.getContentType() == null || !IMAGE_TYPES.contains(file.getContentType())) {
             throw new AcmException("A JPEG, PNG, WEBP or GIF image is required", HttpStatus.BAD_REQUEST);
@@ -49,7 +50,7 @@ public class EventMediaService {
             throw eventNotFound();
         }
 
-        CloudinaryService.UploadedImage uploaded = cloudinaryService.upload(file);
+        ImageStorage.StoredImage uploaded = imageStorage.upload(file, FOLDER);
         try {
             return transactionTemplate.execute(status -> {
                 Event event = findEvent(eventId);
@@ -60,7 +61,7 @@ public class EventMediaService {
                 EventImage image = eventImageRepository.save(EventImage.builder()
                         .event(event)
                         .imageUrl(uploaded.url())
-                        .publicId(uploaded.publicId())
+                        .publicId(uploaded.key())
                         .cover(makeCover)
                         .displayOrder(displayOrder != null
                                 ? displayOrder
@@ -70,13 +71,13 @@ public class EventMediaService {
                 return EventImageResponse.from(image);
             });
         } catch (RuntimeException ex) {
-            cloudinaryService.deleteQuietly(uploaded.publicId());
+            imageStorage.deleteQuietly(uploaded.key());
             throw ex;
         }
     }
 
     public void deleteImage(Integer eventId, Integer imageId) {
-        String publicId = transactionTemplate.execute(status -> {
+        String storageKey = transactionTemplate.execute(status -> {
             List<EventImage> images = findEvent(eventId).getImages();
             EventImage image = findImage(images, imageId);
             images.remove(image); // orphanRemoval deletes the row
@@ -85,7 +86,7 @@ public class EventMediaService {
             }
             return image.getPublicId();
         });
-        cloudinaryService.deleteQuietly(publicId);
+        imageStorage.deleteQuietly(storageKey);
     }
 
     @Transactional

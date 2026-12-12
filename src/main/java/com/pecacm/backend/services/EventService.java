@@ -44,17 +44,17 @@ public class EventService {
     private final SupportService supportService;
     private final SubgroupRepository subgroupRepository;
     private final EventImageRepository eventImageRepository;
-    private final CloudinaryService cloudinaryService;
+    private final ImageStorage imageStorage;
 
     public EventService(EventRepository eventRepository, UserRepository userRepository, TransactionRepository transactionRepository, SupportService supportService,
-                        SubgroupRepository subgroupRepository, EventImageRepository eventImageRepository, CloudinaryService cloudinaryService) {
+                        SubgroupRepository subgroupRepository, EventImageRepository eventImageRepository, ImageStorage imageStorage) {
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
         this.transactionRepository = transactionRepository;
         this.supportService = supportService;
         this.subgroupRepository = subgroupRepository;
         this.eventImageRepository = eventImageRepository;
-        this.cloudinaryService = cloudinaryService;
+        this.imageStorage = imageStorage;
     }
 
     // TODO : change all GET events to pageable repositories
@@ -135,7 +135,7 @@ public class EventService {
         } catch (Exception ex) {
             throw new AcmException("Event cannot be deleted, eventId=" + eventId, HttpStatus.BAD_REQUEST);
         }
-        imagePublicIds.forEach(cloudinaryService::deleteQuietly);
+        imagePublicIds.forEach(imageStorage::deleteQuietly);
     }
 
     private void applyRequest(Event event, EventRequest request) {

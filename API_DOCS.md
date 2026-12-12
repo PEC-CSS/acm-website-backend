@@ -298,6 +298,57 @@ One per event.
 | PUT | `/events/{eventId}/comments/{commentId}` | Author only | |
 | DELETE | `/events/{eventId}/comments/{commentId}` | Author or EB+ | |
 
+## Project Showcase
+
+All endpoints need a logged-in Member+. Project, image, review and comment ids are UUIDs. Image uploads go through the `ImageStorage` interface (currently backed by Cloudinary, so they need the `CLOUDINARY_URL` environment variable).
+
+### Projects
+
+| Method | URL | Auth | Notes |
+| :--- | :--- | :--- | :--- |
+| GET | `/projects?query=&openToCollaboration=&techStack=&ownerId=&offset=&pageSize=` | Member+ | Newest first; `offset` is a page number. `query` searches title and description, ignoring case. `techStack` matches one technology, ignoring case |
+| GET | `/projects/{projectId}` | Member+ | |
+| POST | `/projects` | Member+ | Body `{"title", "description", "techStack": [], "repoUrl", "demoUrl", "openToCollaboration"}`; only `title` is mandatory. Links must be http(s), max 20 technologies |
+| PUT | `/projects/{projectId}` | Owner only | Replaces all fields. An empty link clears it |
+| DELETE | `/projects/{projectId}` | Owner or EB+ | Also removes its images, reviews, comments and upvotes |
+
+A project looks like `{"id", "title", "description", "techStack", "repoUrl", "demoUrl", "openToCollaboration", "owner": {"id", "name", "dp"}, "coverImageUrl", "images": [], "upvoteCount", "upvotedByMe", "averageRating", "reviewCount", "createdAt", "updatedAt"}`. `averageRating` is `null` until the first review.
+
+### Project Images
+
+| Method | URL | Auth | Notes |
+| :--- | :--- | :--- | :--- |
+| POST | `/projects/{projectId}/images` | Owner only | `multipart/form-data`: `file` (JPEG, PNG, WEBP or GIF, max 10 MB), optional `isCover`, `displayOrder`. The first image becomes the cover. Max 10 images. `413` too large, `502` upload failed, `503` not configured |
+| DELETE | `/projects/{projectId}/images/{imageId}` | Owner only | If the cover is deleted, the next image becomes the cover |
+| PATCH | `/projects/{projectId}/images/{imageId}/cover` | Owner only | Makes this image the cover |
+
+### Project Reviews
+
+One review per user per project.
+
+| Method | URL | Auth | Notes |
+| :--- | :--- | :--- | :--- |
+| GET | `/projects/{projectId}/reviews?offset=&pageSize=` | Member+ | Newest first |
+| POST | `/projects/{projectId}/reviews` | Member+ | Body `{"rating", "feedback"}`; `rating` is 1 to 5, `feedback` is optional (max 2000 characters). `403` on your own project, `409` if you already reviewed it |
+| PUT | `/projects/{projectId}/reviews/{reviewId}` | Author only | Replaces both fields |
+| DELETE | `/projects/{projectId}/reviews/{reviewId}` | Author or EB+ | |
+
+### Project Comments
+
+| Method | URL | Auth | Notes |
+| :--- | :--- | :--- | :--- |
+| GET | `/projects/{projectId}/comments?offset=&pageSize=` | Member+ | Oldest first; `offset` is a page number |
+| POST | `/projects/{projectId}/comments` | Member+ | Body `{"content"}`, max 2000 characters |
+| PUT | `/projects/{projectId}/comments/{commentId}` | Author only | |
+| DELETE | `/projects/{projectId}/comments/{commentId}` | Author or EB+ | |
+
+### Project Upvotes
+
+| Method | URL | Auth | Notes |
+| :--- | :--- | :--- | :--- |
+| POST | `/projects/{projectId}/upvote` | Member+ | Returns the updated project. `409` if already upvoted |
+| DELETE | `/projects/{projectId}/upvote` | Member+ | Returns the updated project. `404` if you have not upvoted |
+
 ## Attendance
 
 Backend system supporting automated rotating QR-based attendance tracking and manual administrative check-ins for PEC ACM events.

@@ -12,11 +12,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
 
+/* Cloudinary-backed ImageStorage; storage keys are Cloudinary public ids */
 @Service
-public class CloudinaryService {
+public class CloudinaryService implements ImageStorage {
 
     private static final Logger logger = LoggerFactory.getLogger(CloudinaryService.class);
-    private static final String FOLDER = "acm/events";
 
     /* null when CLOUDINARY_URL is not set, so the rest of the app still starts without it */
     private final Cloudinary cloudinary;
@@ -25,23 +25,21 @@ public class CloudinaryService {
         this.cloudinary = cloudinaryUrl.isBlank() ? null : new Cloudinary(cloudinaryUrl);
     }
 
-    public record UploadedImage(String url, String publicId) {
-    }
-
-    public UploadedImage upload(MultipartFile file) {
+    @Override
+    public StoredImage upload(MultipartFile file, String folder) {
         if (cloudinary == null) {
             throw new AcmException("Image uploads are not configured", HttpStatus.SERVICE_UNAVAILABLE);
         }
         try {
-            Map<?, ?> result = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.asMap("folder", FOLDER));
-            return new UploadedImage((String) result.get("secure_url"), (String) result.get("public_id"));
+            Map<?, ?> result = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.asMap("folder", folder));
+            return new StoredImage((String) result.get("secure_url"), (String) result.get("public_id"));
         } catch (Exception ex) {
             logger.error("Cloudinary upload failed", ex);
             throw new AcmException("Image upload failed", HttpStatus.BAD_GATEWAY);
         }
     }
 
-    /* Best effort: a leftover asset must not fail the request that removed the database row */
+    @Override
     public void deleteQuietly(String publicId) {
         if (cloudinary == null) return;
         try {
