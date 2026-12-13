@@ -3,6 +3,7 @@ package com.pecacm.backend.services;
 import com.pecacm.backend.entities.AttendanceRecord;
 import com.pecacm.backend.entities.AttendanceSession;
 import com.pecacm.backend.entities.Event;
+import com.pecacm.backend.entities.IndividualEvent;
 import com.pecacm.backend.entities.User;
 import com.pecacm.backend.enums.AttendanceMethod;
 import com.pecacm.backend.enums.AttendanceSessionStatus;
@@ -73,7 +74,7 @@ class AttendanceServiceTest {
 
     @BeforeEach
     void setUp() {
-        testEvent = Event.builder()
+        testEvent = IndividualEvent.builder()
                 .id(10)
                 .title("Annual Hackathon")
                 .ended(false)
