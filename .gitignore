@@ -90,18 +90,3 @@ certificate.db
 uploads/
 *.py
 *.csv
-
-### LOCAL DEMO / UPLOADS ###
-.jdk
-secret.json
-.jdk
-
-### Build ###
-target/
-
-### Demo ###
-certificate.db
-*.pdf
-uploads/
-*.py
-*.csv

@@ -1,5 +1,6 @@
 package com.pecacm.backend.entities;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.DiscriminatorType;
@@ -34,6 +35,7 @@ public abstract class Template {
     @Column(name = "template_pdf_path")
     private String templatePdfPath;
 
+    @JsonIgnore
     @Column(name = "template_pdf", columnDefinition = "BYTEA")
     private byte[] templatePdf;
 }

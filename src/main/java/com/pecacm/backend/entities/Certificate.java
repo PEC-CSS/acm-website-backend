@@ -1,5 +1,6 @@
 package com.pecacm.backend.entities;
 
+import com.pecacm.backend.constants.Constants;
 import com.pecacm.backend.constants.ErrorConstants;
 import com.pecacm.backend.enums.CertificateSendStatus;
 import com.pecacm.backend.enums.CertificateType;
@@ -21,6 +22,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -67,6 +70,8 @@ public abstract class Certificate {
     @Builder.Default
     private CertificateType certificateType = CertificateType.PARTICIPATION;
 
+    @Size(max = 1024, message = ErrorConstants.PHOTO_URL_TOO_LONG)
+    @Pattern(regexp = "^$|" + Constants.PHOTO_URL_PATTERN, message = ErrorConstants.PHOTO_URL_NOT_PUBLIC_HTTPS)
     @Column(name = "photo_url", length = 1024)
     private String photoUrl;
 

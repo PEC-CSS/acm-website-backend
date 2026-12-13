@@ -1,5 +1,6 @@
 package com.pecacm.backend.response;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.pecacm.backend.entities.Event;
@@ -44,6 +45,8 @@ public abstract class EventResponse {
     private List<UserSummary> presenters;
     private TemplateResponse template;
     private boolean mailing;
+
+    @JsonIgnore
     private LocalDateTime mailingStartedAt;
 
     public static EventResponse from(Event event, boolean includeAttendanceSheet) {

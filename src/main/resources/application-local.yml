@@ -16,7 +16,6 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
-    defer-datasource-initialization: true
     properties:
       hibernate:
         format_sql: true
@@ -37,9 +36,9 @@ spring:
           connectiontimeout: 10000
           timeout: 10000
           writetimeout: 10000
-  sql:
-    init:
-      mode: always
+  # sql:
+  #   init:
+  #     mode: always
 
 # Dev-only certificate testing portal (/ui)
 certificates:

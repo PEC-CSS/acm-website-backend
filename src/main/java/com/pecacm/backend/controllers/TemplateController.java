@@ -4,9 +4,9 @@ import com.pecacm.backend.constants.Constants;
 import com.pecacm.backend.entities.Event;
 import com.pecacm.backend.entities.Template;
 import com.pecacm.backend.mapper.TemplateMapper;
-import com.pecacm.backend.repository.TemplateRepository;
 import com.pecacm.backend.response.TemplateResponse;
 import com.pecacm.backend.services.EventService;
+import com.pecacm.backend.services.TemplateService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -24,13 +24,13 @@ import java.util.List;
 @PreAuthorize(Constants.HAS_ROLE_CORE_AND_ABOVE)
 public class TemplateController {
 
-    private final TemplateRepository templateRepository;
+    private final TemplateService templateService;
     private final EventService eventService;
     private final TemplateMapper templateMapper;
 
     @GetMapping
     public List<TemplateResponse> getAllTemplates() {
-        return templateRepository.findAll().stream()
+        return templateService.findAll().stream()
                 .map(templateMapper::toResponse)
                 .toList();
     }
@@ -49,7 +49,7 @@ public class TemplateController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteTemplate(@PathVariable Long id) {
-        templateRepository.deleteById(id);
+        templateService.delete(id);
         return ResponseEntity.noContent().build();
     }
 }

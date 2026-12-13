@@ -24,7 +24,8 @@ import java.util.Set;
 @SuperBuilder
 @Table(name = "events", schema = "public")
 @Inheritance(strategy = InheritanceType.JOINED)
-@DiscriminatorColumn(name = "event_type", discriminatorType = DiscriminatorType.STRING)
+@DiscriminatorColumn(name = "event_type", discriminatorType = DiscriminatorType.STRING,
+        columnDefinition = "varchar(31) not null default 'INDIVIDUAL'")
 public class Event {
 
     @Id
@@ -114,16 +115,33 @@ public class Event {
     @Builder.Default
     private List<EventResource> resources = new ArrayList<>();
 
+    @JsonIgnore
     @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @JoinColumn(name = "template_id")
     private Template template;
 
-    @Column(name = "mailing")
+    @JsonIgnore
+    @Column(name = "mailing", nullable = false, columnDefinition = "boolean not null default false")
     @Builder.Default
     private boolean mailing = false;
 
+    @JsonIgnore
     @Column(name = "mailing_started_at")
     private LocalDateTime mailingStartedAt;
+
+    public void setStartDate(LocalDateTime startDate) {
+        if (startDate != null && endDate != null && !endDate.isAfter(startDate)) {
+            throw new IllegalArgumentException(ErrorConstants.EVENT_END_AFTER_START);
+        }
+        this.startDate = startDate;
+    }
+
+    public void setEndDate(LocalDateTime endDate) {
+        if (endDate != null && startDate != null && !endDate.isAfter(startDate)) {
+            throw new IllegalArgumentException(ErrorConstants.EVENT_END_AFTER_START);
+        }
+        this.endDate = endDate;
+    }
 
     @JsonIgnore
     @AssertTrue(message = ErrorConstants.EVENT_END_AFTER_START)

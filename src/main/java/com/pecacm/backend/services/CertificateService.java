@@ -6,7 +6,6 @@ import com.pecacm.backend.entities.Certificate;
 import com.pecacm.backend.entities.Event;
 import com.pecacm.backend.entities.IndividualCertificate;
 import com.pecacm.backend.entities.TeamCertificate;
-import com.pecacm.backend.entities.TeamEvent;
 import com.pecacm.backend.entities.Transaction;
 import com.pecacm.backend.enums.CertificateSendStatus;
 import com.pecacm.backend.enums.EventRole;
@@ -32,6 +31,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -57,24 +57,26 @@ public class CertificateService {
     }
 
     public boolean existsByEmailAndEvent(String email, Integer eventId) {
-        return certificateRepository.existsByRecipientEmailAndEventId(email, eventId);
+        return certificateRepository.existsByRecipientEmailAndEventId(normalizeEmail(email), eventId);
     }
 
     public Certificate findById(Long id) {
         return certificateRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Certificate not found with id: " + id));
+                .orElseThrow(() -> new AcmException(
+                        ErrorConstants.CERTIFICATE_NOT_FOUND + id, HttpStatus.NOT_FOUND));
     }
 
 
     public Certificate create(CertificateRequest request) {
-        String email = request.getRecipientEmail();
+        String email = normalizeEmail(request.getRecipientEmail());
         try{
-            if (existsByEmailAndEvent(request.getRecipientEmail(), request.getEventId()))
-                throw duplicateCertificate(request.getRecipientEmail());
+            if (existsByEmailAndEvent(email, request.getEventId()))
+                throw duplicateCertificate(email);
 
             var eventReference =eventService.findCertificateEventReference(request.getEventId());
             Certificate certificate = CertificateFactory.createFor(
                     request, eventReference.event(), eventReference.teamEvent());
+            certificate.setRecipientEmail(email);
             validate(certificate);
             log.info("Creating new certificate for {}", certificate.getRecipientName());
             return certificateRepository.save(certificate);
@@ -109,8 +111,8 @@ public class CertificateService {
         Event event = eventService.findById(request.getEventId());
         boolean teamRequest = request instanceof TeamCertificateUpdateRequest;
         if ((certificate instanceof TeamCertificate) != teamRequest
-                || (event instanceof TeamEvent) != teamRequest) {
-            throw new AcmException("Certificate request type must match the certificate and event type",
+                || event.isTeamEvent() != teamRequest) {
+            throw new AcmException(ErrorConstants.CERTIFICATE_TYPE_MISMATCH,
                     HttpStatus.BAD_REQUEST);
         }
 
@@ -118,7 +120,7 @@ public class CertificateService {
             certificate.setRecipientName(request.getRecipientName());
         }
         if (request.getRecipientEmail() != null) {
-            certificate.setRecipientEmail(request.getRecipientEmail());
+            certificate.setRecipientEmail(normalizeEmail(request.getRecipientEmail()));
         }
         if (request.getCertificateUrl() != null) {
             certificate.setCertificateUrl(request.getCertificateUrl());
@@ -170,10 +172,13 @@ public class CertificateService {
 
         List<Certificate> saved = new ArrayList<>();
         for (Certificate certificate : certificates) {
+            String email = normalizeEmail(certificate.getRecipientEmail());
+            certificate.setRecipientEmail(email);
+
             // A recipient that already received their certificate must not get
             // a second row (and a second email) from a re-uploaded CSV.
             if (certificateRepository.existsByRecipientEmailAndEventIdAndSendStatus(
-                    certificate.getRecipientEmail(), eventId, CertificateSendStatus.SENT)) {
+                    email, eventId, CertificateSendStatus.SENT)) {
                 continue;
             }
 
@@ -196,32 +201,29 @@ public class CertificateService {
     @Transactional
     public ParticipantSyncResult createCertificatesForParticipants(Integer eventId) {
         Event event = eventService.findById(eventId);
+        if (event.isTeamEvent()) {
+            // A participant's team name is not stored on the transaction, so a
+            // synced team certificate would be incomplete. Team events are
+            // issued from a CSV that carries the team name instead.
+            throw new AcmException(ErrorConstants.TEAM_SYNC_REQUIRES_CSV, HttpStatus.BAD_REQUEST);
+        }
+
         List<Transaction> transactions = transactionRepository.findListByEventIdAndRoles(
                 eventId, List.of(EventRole.PARTICIPANT));
 
         List<Certificate> created = new ArrayList<>();
         for (Transaction transaction : transactions) {
-            String email = transaction.getUser().getEmail();
+            String email = normalizeEmail(transaction.getUser().getEmail());
             if (existsByEmailAndEvent(email, eventId)) {
                 continue;
             }
 
-            Certificate certificate;
-            if (event instanceof TeamEvent) {
-                certificate = TeamCertificate.builder()
-                        .recipientName(transaction.getUser().getName())
-                        .recipientEmail(email)
-                        .event(event)
-                        .issueDate(LocalDate.now(clock).toString())
-                        .build();
-            } else {
-                certificate = IndividualCertificate.builder()
-                        .recipientName(transaction.getUser().getName())
-                        .recipientEmail(email)
-                        .event(event)
-                        .issueDate(LocalDate.now(clock).toString())
-                        .build();
-            }
+            Certificate certificate = IndividualCertificate.builder()
+                    .recipientName(transaction.getUser().getName())
+                    .recipientEmail(email)
+                    .event(event)
+                    .issueDate(LocalDate.now(clock).toString())
+                    .build();
             created.add(certificateRepository.save(certificate));
         }
 
@@ -261,7 +263,15 @@ public class CertificateService {
     }
 
     public void deleteCertificate(Long id) {
+        if (!certificateRepository.existsById(id)) {
+            throw new AcmException(ErrorConstants.CERTIFICATE_NOT_FOUND + id, HttpStatus.NOT_FOUND);
+        }
         certificateRepository.deleteById(id);
         log.info("Deleted certificate with id: {}", id);
+    }
+
+    /** Emails are case-insensitive, so they are stored normalized for dedupe. */
+    private static String normalizeEmail(String email) {
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 }

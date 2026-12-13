@@ -1,13 +1,10 @@
 package com.pecacm.backend.services;
 
 import com.pecacm.backend.entities.Certificate;
-import com.pecacm.backend.entities.IndividualCertificate;
 import com.pecacm.backend.entities.Event;
-import com.pecacm.backend.entities.IndividualEvent;
 import com.pecacm.backend.entities.TeamEvent;
-import com.pecacm.backend.entities.User;
+import com.pecacm.backend.entities.IndividualCertificate;
 import com.pecacm.backend.enums.CertificateSendStatus;
-import com.pecacm.backend.repository.UserRepository;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,10 +45,6 @@ class CertificateEmailFlowIntegrationTest {
     @Mock
     private MassMailLockService lockService;
     @Mock
-    private ExternalCertificateStore externalCertificateStore;
-    @Mock
-    private UserRepository userRepository;
-    @Mock
     private EventService eventService;
 
     private CertificateCsvService certificateCsvService;
@@ -60,19 +53,18 @@ class CertificateEmailFlowIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        certificateCsvService = new CertificateCsvService(
-                certificateService, eventService, lockService, userRepository, externalCertificateStore);
+        certificateCsvService = new CertificateCsvService(certificateService, eventService, lockService);
         massMailWorker = new MassMailWorker(
-                templateGeneratorService, mailSender, certificateService, lockService, externalCertificateStore);
+                templateGeneratorService, mailSender, certificateService, lockService);
         ReflectionTestUtils.setField(massMailWorker, "fromEmail", "acm@example.com");
         ReflectionTestUtils.setField(massMailWorker, "mailPassword", "app-password");
         massMailService = new MassMailService(
-                eventService, certificateService, externalCertificateStore, massMailWorker);
+                eventService, certificateService, lockService, massMailWorker);
     }
 
     @Test
-    void sendsIndividualCertificatesFromCsv() throws Exception {
-        Event event = IndividualEvent.builder()
+    void sendsIndividualCertificatesFromCsv() {
+        Event event = Event.builder()
                 .id(2)
                 .title("Demo Individual Certificate Event")
                 .build();
@@ -81,9 +73,6 @@ class CertificateEmailFlowIntegrationTest {
                 + "Ayush Dubey,ayushdubey.bt24cse@pec.edu.in,PARTICIPATION\n";
 
         when(lockService.tryAcquire(2)).thenReturn(true);
-        when(userRepository.findAllByEmail(anyList())).thenReturn(List.of(
-                user("Ayush Alok Dubey", "ayushalokdubey@gmail.com"),
-                user("Ayush Dubey", "ayushdubey.bt24cse@pec.edu.in")));
         when(certificateService.replaceUnsentCertificates(eq(2), anyList()))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
@@ -94,7 +83,6 @@ class CertificateEmailFlowIntegrationTest {
 
         when(eventService.findById(2)).thenReturn(event);
         when(certificateService.findByEventId(2)).thenReturn(drafts);
-        when(externalCertificateStore.load(event)).thenReturn(List.of());
         when(templateGeneratorService.generateCertificatePdf(any(Certificate.class)))
                 .thenReturn(new byte[] {1});
         when(mailSender.createMimeMessage())
@@ -121,11 +109,6 @@ class CertificateEmailFlowIntegrationTest {
                 + "Team Beta,IITM Student;Dummy Ayush,24f2004275@ds.study.iitm.ac.in;dummyayush2006@gmail.com,PARTICIPATION\n";
 
         when(lockService.tryAcquire(3)).thenReturn(true);
-        when(userRepository.findAllByEmail(anyList())).thenReturn(List.of(
-                user("Ayush Alok Dubey", "ayushalokdubey@gmail.com"),
-                user("Ayush Dubey", "ayushdubey.bt24cse@pec.edu.in"),
-                user("IITM Student", "24f2004275@ds.study.iitm.ac.in"),
-                user("Dummy Ayush", "dummyayush2006@gmail.com")));
         when(certificateService.replaceUnsentCertificates(eq(3), anyList()))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
@@ -136,7 +119,6 @@ class CertificateEmailFlowIntegrationTest {
 
         when(eventService.findById(3)).thenReturn(event);
         when(certificateService.findByEventId(3)).thenReturn(drafts);
-        when(externalCertificateStore.load(event)).thenReturn(List.of());
         when(templateGeneratorService.generateCertificatePdf(any(Certificate.class)))
                 .thenReturn(new byte[] {1});
         when(mailSender.createMimeMessage())
@@ -152,8 +134,8 @@ class CertificateEmailFlowIntegrationTest {
     }
 
     @Test
-    void doesNotResendAlreadySentCertificatesAfterCsvSend() throws Exception {
-        Event event = IndividualEvent.builder()
+    void doesNotResendAlreadySentCertificatesAfterCsvSend() {
+        Event event = Event.builder()
                 .id(2)
                 .title("Demo Individual Certificate Event")
                 .build();
@@ -162,9 +144,6 @@ class CertificateEmailFlowIntegrationTest {
                 + "Ayush Dubey,ayushdubey.bt24cse@pec.edu.in,PARTICIPATION\n";
 
         when(lockService.tryAcquire(2)).thenReturn(true);
-        when(userRepository.findAllByEmail(anyList())).thenReturn(List.of(
-                user("Ayush Alok Dubey", "ayushalokdubey@gmail.com"),
-                user("Ayush Dubey", "ayushdubey.bt24cse@pec.edu.in")));
         when(certificateService.replaceUnsentCertificates(eq(2), anyList()))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
@@ -174,7 +153,6 @@ class CertificateEmailFlowIntegrationTest {
 
         when(eventService.findById(2)).thenReturn(event);
         when(certificateService.findByEventId(2)).thenReturn(drafts);
-        when(externalCertificateStore.load(event)).thenReturn(List.of());
         when(templateGeneratorService.generateCertificatePdf(any(Certificate.class)))
                 .thenReturn(new byte[] {1});
         when(mailSender.createMimeMessage())
@@ -200,7 +178,7 @@ class CertificateEmailFlowIntegrationTest {
 
     @Test
     void doesNotResendAlreadySentCertificatesAfterDbSend() {
-        Event event = IndividualEvent.builder()
+        Event event = Event.builder()
                 .id(2)
                 .title("Demo Individual Certificate Event")
                 .build();
@@ -222,7 +200,6 @@ class CertificateEmailFlowIntegrationTest {
 
         when(eventService.findById(2)).thenReturn(event);
         when(certificateService.findByEventId(2)).thenReturn(drafts);
-        when(externalCertificateStore.load(event)).thenReturn(List.of());
         when(lockService.tryAcquire(2)).thenReturn(true);
         when(templateGeneratorService.generateCertificatePdf(any(Certificate.class)))
                 .thenReturn(new byte[] {1});
@@ -250,10 +227,6 @@ class CertificateEmailFlowIntegrationTest {
         for (int i = 0; i < certificates.size(); i++) {
             certificates.get(i).setId((long) i + 1);
         }
-    }
-
-    private User user(String name, String email) {
-        return User.builder().name(name).email(email).build();
     }
 
     private InputStream stream(String csv) {

@@ -4,8 +4,8 @@ import com.pecacm.backend.constants.Constants;
 import com.pecacm.backend.constants.ErrorConstants;
 import com.pecacm.backend.entities.Event;
 import com.pecacm.backend.entities.IndividualEvent;
-import com.pecacm.backend.entities.TeamEvent;
 import com.pecacm.backend.entities.Template;
+import com.pecacm.backend.entities.TeamEvent;
 import com.pecacm.backend.entities.Transaction;
 import com.pecacm.backend.entities.User;
 import com.pecacm.backend.enums.Branch;
@@ -17,6 +17,7 @@ import com.pecacm.backend.model.EndEventDetails;
 import com.pecacm.backend.model.EndEventSidDetails;
 import com.pecacm.backend.model.EventRequest;
 import com.pecacm.backend.model.TeamEventRequest;
+import com.pecacm.backend.repository.CertificateRepository;
 import com.pecacm.backend.repository.EventImageRepository;
 import com.pecacm.backend.repository.EventRepository;
 import com.pecacm.backend.repository.SubgroupRepository;
@@ -30,7 +31,9 @@ import com.pecacm.backend.util.SecurityUtils;
 import jakarta.transaction.Transactional;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import lombok.RequiredArgsConstructor;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -40,6 +43,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
+import com.itextpdf.forms.PdfAcroForm;
+import com.itextpdf.kernel.pdf.PdfDocument;
+import com.itextpdf.kernel.pdf.PdfReader;
+
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -54,6 +62,7 @@ import java.util.stream.Collectors;
 
 @Service
 @Validated
+@RequiredArgsConstructor
 public class EventService {
 
     private final EventRepository eventRepository;
@@ -62,24 +71,14 @@ public class EventService {
     private final SupportService supportService;
     private final SubgroupRepository subgroupRepository;
     private final EventImageRepository eventImageRepository;
+    private final CertificateRepository certificateRepository;
     private final ImageStorage imageStorage;
     private final Validator validator;
 
-    public EventService(EventRepository eventRepository, UserRepository userRepository, TransactionRepository transactionRepository, SupportService supportService,
-                        SubgroupRepository subgroupRepository, EventImageRepository eventImageRepository, ImageStorage imageStorage,
-                        Validator validator) {
-        this.eventRepository = eventRepository;
-        this.userRepository = userRepository;
-        this.transactionRepository = transactionRepository;
-        this.supportService = supportService;
-        this.subgroupRepository = subgroupRepository;
-        this.eventImageRepository = eventImageRepository;
-        this.imageStorage = imageStorage;
-        this.validator = validator;
-    }
-
     @Transactional
-    public List<EventResponse> getEventsBetweenTwoTimestamps(LocalDate eventsFrom, LocalDate eventsTill, Integer subgroupId, Integer offset, Integer pageSize) {
+    public List<EventResponse> getEventsBetweenTwoTimestamps(LocalDate eventsFrom, LocalDate eventsTill, Integer subgroupId,
+                                                            @Min(value = 0, message = ErrorConstants.OFFSET_NOT_NEGATIVE) Integer offset,
+                                                            @Min(value = 1, message = ErrorConstants.PAGE_SIZE_POSITIVE) Integer pageSize) {
         LocalDateTime from = eventsFrom.atStartOfDay();
         LocalDateTime till = eventsTill.plusDays(1).atStartOfDay();
         PageRequest page = PageRequest.of(offset, pageSize);
@@ -89,7 +88,8 @@ public class EventService {
     }
 
     @Transactional
-    public List<EventResponse> getOngoingEvents(Integer offset, Integer pageSize) {
+    public List<EventResponse> getOngoingEvents(@Min(value = 0, message = ErrorConstants.OFFSET_NOT_NEGATIVE) Integer offset,
+                                                @Min(value = 1, message = ErrorConstants.PAGE_SIZE_POSITIVE) Integer pageSize) {
         return toResponses(eventRepository.findOngoing(PageRequest.of(offset, pageSize)));
     }
 
@@ -108,14 +108,16 @@ public class EventService {
     }
 
     @Transactional
-    public List<EventResponse> getEventsByBranch(Branch branch, Integer offset, Integer pageSize) {
+    public List<EventResponse> getEventsByBranch(Branch branch,
+                                                 @Min(value = 0, message = ErrorConstants.OFFSET_NOT_NEGATIVE) Integer offset,
+                                                 @Min(value = 1, message = ErrorConstants.PAGE_SIZE_POSITIVE) Integer pageSize) {
         return toResponses(eventRepository.findByBranch(branch,PageRequest.of(offset,pageSize)));
     }
 
     public CertificateEventReference findCertificateEventReference(Integer eventId) {
         boolean teamEvent = eventRepository.isTeamEventById(eventId)
                 .orElseThrow(() -> new AcmException(
-                        "Event doesn't not exist with id :" + eventId, HttpStatus.NOT_FOUND));
+                        ErrorConstants.EVENT_NOT_FOUND_BY_ID + eventId, HttpStatus.NOT_FOUND));
         return new CertificateEventReference(eventRepository.getReferenceById(eventId), teamEvent);
     }
 
@@ -136,13 +138,16 @@ public class EventService {
     public Event attachTemplate(Integer eventId, InputStream templatePdf, String templateName) {
         Event event = findById(eventId);
         try (InputStream input = templatePdf) {
+            byte[] pdf = readBounded(input, Constants.TEMPLATE_MAX_BYTES);
+            validateTemplatePdf(pdf);
+
             Template template = event.getTemplate() == null
                     ? TemplateFactory.createFor(event)
                     : event.getTemplate();
             template.setTemplateName(templateName == null || templateName.isBlank()
                     ? Constants.TEMPLATE_NAME_PREFIX + event.getTitle()
                     : templateName);
-            template.setTemplatePdf(input.readAllBytes());
+            template.setTemplatePdf(pdf);
             event.setTemplate(template);
 
             return eventRepository.save(event);
@@ -150,6 +155,39 @@ public class EventService {
             throw new AcmException(ErrorConstants.TEMPLATE_UPLOAD_FAILED + e.getMessage(),
                     HttpStatus.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    /**
+     * Rejects files that are not PDFs and PDFs that cannot be filled in,
+     * i.e. templates without the mandatory {@code recipient_name} form field.
+     */
+    private void validateTemplatePdf(byte[] pdf) {
+        if (pdf == null || pdf.length == 0) {
+            throw new AcmException(ErrorConstants.TEMPLATE_PDF_MISSING, HttpStatus.BAD_REQUEST);
+        }
+        if (pdf.length < 5 || pdf[0] != '%' || pdf[1] != 'P' || pdf[2] != 'D' || pdf[3] != 'F') {
+            throw new AcmException(ErrorConstants.TEMPLATE_INVALID_PDF, HttpStatus.BAD_REQUEST);
+        }
+
+        try (PdfReader reader = new PdfReader(new ByteArrayInputStream(pdf));
+             PdfDocument document = new PdfDocument(reader)) {
+            PdfAcroForm form = PdfAcroForm.getAcroForm(document, false);
+            if (form == null || form.getField(Constants.PDF_FIELD_RECIPIENT_NAME) == null) {
+                throw new AcmException(ErrorConstants.TEMPLATE_MISSING_RECIPIENT_NAME, HttpStatus.BAD_REQUEST);
+            }
+        } catch (AcmException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new AcmException(ErrorConstants.TEMPLATE_INVALID_PDF, HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private byte[] readBounded(InputStream input, int maxBytes) throws IOException {
+        byte[] data = input.readNBytes(maxBytes + 1);
+        if (data.length > maxBytes) {
+            throw new AcmException(ErrorConstants.TEMPLATE_TOO_LARGE, HttpStatus.PAYLOAD_TOO_LARGE);
+        }
+        return data;
     }
 
     public List<Event> findEventsByBranch(Branch branch, Integer offset, Integer pageSize) {
@@ -218,11 +256,17 @@ public class EventService {
 
     /* Not @Transactional: constraint violations must surface inside the try block */
     public void deleteEvent(Integer eventId) {
+        if (!eventRepository.existsById(eventId)) {
+            throw new AcmException(ErrorConstants.EVENT_NOT_FOUND_BY_ID + eventId, HttpStatus.NOT_FOUND);
+        }
+        if (certificateRepository.existsByEventId(eventId)) {
+            throw new AcmException(ErrorConstants.EVENT_HAS_CERTIFICATES, HttpStatus.CONFLICT);
+        }
         List<String> imagePublicIds = eventImageRepository.findPublicIdsByEventId(eventId);
         try {
             eventRepository.deleteById(eventId);
         } catch (Exception ex) {
-            throw new AcmException("Event cannot be deleted, eventId=" + eventId, HttpStatus.BAD_REQUEST);
+            throw new AcmException(ErrorConstants.EVENT_DELETE_FAILED, HttpStatus.CONFLICT);
         }
         imagePublicIds.forEach(imageStorage::deleteQuietly);
     }
@@ -230,8 +274,12 @@ public class EventService {
     private void applyRequest(Event event, EventRequest request) {
         event.setTitle(RequestUtils.requireText(request.getTitle(), "title"));
         event.setBranch(request.getBranch());
-        event.setStartDate(request.getStartDate());
-        event.setEndDate(request.getEndDate());
+        try {
+            event.setStartDate(request.getStartDate());
+            event.setEndDate(request.getEndDate());
+        } catch (IllegalArgumentException e) {
+            throw new AcmException(e.getMessage(), HttpStatus.BAD_REQUEST);
+        }
         event.setDescription(request.getDescription());
         event.setRelatedLink(request.getRelatedLink() == null ? "" : request.getRelatedLink());
         event.setVenue(request.getVenue());

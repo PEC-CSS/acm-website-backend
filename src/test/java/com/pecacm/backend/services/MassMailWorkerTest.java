@@ -3,13 +3,11 @@ package com.pecacm.backend.services;
 import com.pecacm.backend.entities.Certificate;
 import com.pecacm.backend.entities.IndividualCertificate;
 import com.pecacm.backend.entities.Event;
-import com.pecacm.backend.entities.IndividualEvent;
 import com.pecacm.backend.enums.CertificateSendStatus;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -28,7 +26,6 @@ import java.util.Properties;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -51,9 +48,6 @@ class MassMailWorkerTest {
     @Mock
     private MassMailLockService lockService;
 
-    @Mock
-    private ExternalCertificateStore externalCertificateStore;
-
     @InjectMocks
     private MassMailWorker massMailWorker;
 
@@ -74,12 +68,11 @@ class MassMailWorkerTest {
                 .event(event)
                 .build();
 
-        when(lockService.tryAcquire(1)).thenReturn(true);
         when(generatorService.generateCertificatePdf(notSent)).thenReturn(new byte[]{1, 2, 3});
         when(mailSender.createMimeMessage())
                 .thenReturn(new MimeMessage(Session.getInstance(new Properties())));
 
-        massMailWorker.sendCertificates(event, List.of(alreadySent, notSent), List.of());
+        massMailWorker.sendCertificates(event, List.of(alreadySent, notSent));
 
         verify(mailSender, times(1)).send(any(MimeMessage.class));
         verify(certificateService).markAsSent(11L);
@@ -98,33 +91,16 @@ class MassMailWorkerTest {
                 .event(event)
                 .build();
 
-        when(lockService.tryAcquire(1)).thenReturn(true);
         when(generatorService.generateCertificatePdf(certificate)).thenReturn(new byte[]{1});
         when(mailSender.createMimeMessage())
                 .thenReturn(new MimeMessage(Session.getInstance(new Properties())));
         doThrow(new MailSendException("smtp down")).when(mailSender).send(any(MimeMessage.class));
 
-        massMailWorker.sendCertificates(event, List.of(certificate), List.of());
+        massMailWorker.sendCertificates(event, List.of(certificate));
 
         verify(certificateService).markAsFailed(20L, "smtp down");
         verify(certificateService, never()).markAsSent(anyLong());
         verify(lockService).release(1);
-    }
-
-    @Test
-    void doesNothingWhenEventLockIsAlreadyHeld() {
-        Event event = event();
-        Certificate certificate = IndividualCertificate.builder()
-                .recipientEmail("x@example.com")
-                .event(event)
-                .build();
-
-        when(lockService.tryAcquire(1)).thenReturn(false);
-
-        massMailWorker.sendCertificates(event, List.of(certificate), List.of());
-
-        verifyNoInteractions(mailSender, generatorService, certificateService);
-        verify(lockService, never()).release(any());
     }
 
     @Test
@@ -160,88 +136,12 @@ class MassMailWorkerTest {
         // by the time the loop starts.
         ReflectionTestUtils.setField(massMailWorker, "clock", advancingClock(Duration.ofHours(1)));
 
-        when(lockService.tryAcquire(1)).thenReturn(true);
-
-        massMailWorker.sendCertificates(event, List.of(first, second), List.of());
+        massMailWorker.sendCertificates(event, List.of(first, second));
 
         verifyNoInteractions(mailSender, generatorService);
         verify(certificateService, never()).markAsSent(anyLong());
         verify(certificateService, never()).markAsFailed(anyLong(), any());
         verify(lockService, never()).refresh(any());
-        verify(lockService).release(1);
-    }
-
-    @Test
-    void sendsExternalCertificatesWithoutPersistingThem() {
-        configureCredentials();
-        Event event = event();
-        Certificate external = IndividualCertificate.builder()
-                .recipientEmail("external@example.com")
-                .event(event)
-                .build();
-
-        when(lockService.tryAcquire(1)).thenReturn(true);
-        when(generatorService.generateCertificatePdf(external)).thenReturn(new byte[]{1});
-        when(mailSender.createMimeMessage())
-                .thenReturn(new MimeMessage(Session.getInstance(new Properties())));
-
-        massMailWorker.sendCertificates(event, List.of(), List.of(external));
-
-        verify(mailSender, times(1)).send(any(MimeMessage.class));
-        verify(certificateService, never()).markAsSent(anyLong());
-        verify(certificateService, never()).markAsFailed(anyLong(), any());
-        verify(externalCertificateStore).delete(1);
-        verify(lockService).release(1);
-    }
-
-    @Test
-    void writesFailedExternalRecipientsBackToCsv() {
-        configureCredentials();
-        Event event = event();
-        Certificate external = IndividualCertificate.builder()
-                .recipientEmail("external@example.com")
-                .event(event)
-                .build();
-
-        when(lockService.tryAcquire(1)).thenReturn(true);
-        when(generatorService.generateCertificatePdf(external)).thenReturn(new byte[]{1});
-        when(mailSender.createMimeMessage())
-                .thenReturn(new MimeMessage(Session.getInstance(new Properties())));
-        doThrow(new MailSendException("smtp down")).when(mailSender).send(any(MimeMessage.class));
-
-        massMailWorker.sendCertificates(event, List.of(), List.of(external));
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<Certificate>> remaining = ArgumentCaptor.forClass(List.class);
-        verify(externalCertificateStore).save(eq(1), remaining.capture());
-        assertEquals(List.of(external), remaining.getValue());
-        verify(externalCertificateStore, never()).delete(any());
-        verify(certificateService, never()).markAsFailed(anyLong(), any());
-    }
-
-    @Test
-    void leavesUnattemptedExternalRecipientsInCsvWhenTimeLimitIsReached() {
-        configureCredentials();
-        Event event = event();
-        Certificate external = IndividualCertificate.builder()
-                .recipientEmail("external@example.com")
-                .event(event)
-                .build();
-
-        ReflectionTestUtils.setField(massMailWorker, "baseTimeoutSeconds", 60L);
-        ReflectionTestUtils.setField(massMailWorker, "perCertificateSeconds", 0L);
-        ReflectionTestUtils.setField(massMailWorker, "maxTimeoutSeconds", 0L);
-        ReflectionTestUtils.setField(massMailWorker, "clock", advancingClock(Duration.ofHours(1)));
-
-        when(lockService.tryAcquire(1)).thenReturn(true);
-
-        massMailWorker.sendCertificates(event, List.of(), List.of(external));
-
-        verifyNoInteractions(mailSender, generatorService);
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<Certificate>> remaining = ArgumentCaptor.forClass(List.class);
-        verify(externalCertificateStore).save(eq(1), remaining.capture());
-        assertEquals(List.of(external), remaining.getValue());
         verify(lockService).release(1);
     }
 
@@ -273,6 +173,6 @@ class MassMailWorkerTest {
     }
 
     private Event event() {
-        return IndividualEvent.builder().id(1).title("Ideathon").build();
+        return Event.builder().id(1).title("Ideathon").build();
     }
 }

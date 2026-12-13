@@ -30,6 +30,7 @@ public interface EventRepository extends JpaRepository<Event, Integer> {
     List<Event> findTop5ByTitleContainingIgnoreCase(String title);
     Optional<Event> findByTitle(String title);
     boolean existsByTitle(String title);
+    boolean existsByTemplateId(Long templateId);
 
     @Override
     @EntityGraph(attributePaths = "template")

@@ -3,12 +3,8 @@ package com.pecacm.backend.util;
 import com.pecacm.backend.constants.Constants;
 import com.pecacm.backend.constants.ErrorConstants;
 import com.pecacm.backend.entities.Certificate;
-import com.pecacm.backend.entities.IndividualCertificate;
-import com.pecacm.backend.entities.TeamCertificate;
-import com.pecacm.backend.enums.CertificateType;
 import com.pecacm.backend.exception.CertificateImportException;
 import com.opencsv.CSVReader;
-import com.opencsv.CSVWriter;
 import com.opencsv.exceptions.CsvValidationException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
@@ -17,8 +13,6 @@ import jakarta.validation.Validator;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,81 +23,11 @@ import java.util.function.Function;
 
 public abstract class CertificateCsvParser {
 
-    protected static final String[] STORED_HEADER = {"Name", "Email", "Type", "Photo URL", "Team Name", "Issue Date"};
     protected static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
     private static final String RECIPIENT_NAME_FIELD = "recipientName";
     private static final String RECIPIENT_EMAIL_FIELD = "recipientEmail";
 
     public abstract List<Certificate> parse();
-
-
-    public static void writeStored(List<Certificate> certificates, OutputStream out) throws IOException {
-        try (CSVWriter csv = new CSVWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8))) {
-            csv.writeNext(STORED_HEADER);
-            for (Certificate certificate : certificates) {
-                csv.writeNext(new String[]{
-                        nullToEmpty(certificate.getRecipientName()),
-                        nullToEmpty(certificate.getRecipientEmail()),
-                        certificate.getCertificateType() == null ? "" : certificate.getCertificateType().name(),
-                        nullToEmpty(certificate.getPhotoUrl()),
-                        nullToEmpty(teamName(certificate)),
-                        nullToEmpty(certificate.getIssueDate())
-                });
-            }
-        }
-    }
-
-    public static List<Certificate> parseStored(InputStream in) {
-        List<Certificate> certificates = new ArrayList<>();
-
-        try (CSVReader csv = new CSVReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-            csv.readNext(); // header
-            String[] row;
-            int line = 1;
-
-            while ((row = csv.readNext()) != null) {
-                line++;
-                if (isBlankRow(row)) {
-                    continue;
-                }
-
-                try {
-                    String recipientName = cell(row, 0);
-                    String recipientEmail = cell(row, 1);
-                    CertificateType certificateType = CertificateType.fromCsvValue(cell(row, 2));
-                    String photoUrl = blankToNull(cell(row, 3));
-                    String teamName = blankToNull(cell(row, 4));
-                    String issueDate = blankToNull(cell(row, 5));
-                    Certificate certificate = teamName == null
-                            ? IndividualCertificate.builder()
-                                    .recipientName(recipientName)
-                                    .recipientEmail(recipientEmail)
-                                    .certificateType(certificateType)
-                                    .photoUrl(photoUrl)
-                                    .issueDate(issueDate)
-                                    .build()
-                            : TeamCertificate.builder()
-                                    .recipientName(recipientName)
-                                    .recipientEmail(recipientEmail)
-                                    .certificateType(certificateType)
-                                    .photoUrl(photoUrl)
-                                    .teamName(teamName)
-                                    .issueDate(issueDate)
-                                    .build();
-                    validate(certificate);
-                    certificates.add(certificate);
-                } catch (IllegalArgumentException e) {
-                    throw new CertificateImportException(
-                            ErrorConstants.EXTERNAL_CSV_READ_FAILED + "invalid row " + line + ": "
-                                    + e.getMessage(), List.of());
-                }
-            }
-        } catch (IOException | CsvValidationException e) {
-            throw new CertificateImportException(ErrorConstants.EXTERNAL_CSV_READ_FAILED + e.getMessage(), List.of());
-        }
-
-        return certificates;
-    }
 
 
     protected static List<Certificate> parseRows(InputStream csvStream, Function<String[], List<Certificate>> rowParser) {
@@ -144,10 +68,6 @@ public abstract class CertificateCsvParser {
             throw new CertificateImportException(ErrorConstants.CSV_NO_CERTIFICATE_ROWS, List.of());
         }
         return drafts;
-    }
-
-    protected static String teamName(Certificate certificate) {
-        return certificate instanceof TeamCertificate teamCertificate ? teamCertificate.getTeamName() : null;
     }
 
     /**
@@ -210,7 +130,4 @@ public abstract class CertificateCsvParser {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
-    protected static String nullToEmpty(String value) {
-        return value == null ? "" : value;
-    }
 }

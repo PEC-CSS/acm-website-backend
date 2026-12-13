@@ -3,7 +3,6 @@ package com.pecacm.backend.services;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -39,7 +38,6 @@ public class MassMailWorker {
     private final JavaMailSender mailSender;
     private final CertificateService certificateService;
     private final MassMailLockService lockService;
-    private final ExternalCertificateStore externalCertificateStore;
 
     @Value("${spring.mail.username:}")
     private String fromEmail;
@@ -75,13 +73,9 @@ public class MassMailWorker {
     }
 
     @Async
-    public void sendCertificates(Event event, List<Certificate> storedCertificates,
-                                 List<Certificate> externalCertificates) {
-        if (!lockService.tryAcquire(event.getId())) {
-            return;
-        }
+    public void sendCertificates(Event event, List<Certificate> certificates) {
         try {
-            processCertificates(event, storedCertificates, externalCertificates);
+            processCertificates(event, certificates);
         } finally {
             lockService.release(event.getId());
         }
@@ -89,46 +83,34 @@ public class MassMailWorker {
 
     @Async
     public void retryFailed(Event event) {
-        if (!lockService.tryAcquire(event.getId())) {
-            return;
-        }
         try {
             int reset = certificateService.resetFailedForRetry(event.getId());
             log.info("Reset {} failed certificate(s) for retry on event: {}", reset, event.getTitle());
-
-            List<Certificate> storedCertificates = certificateService.findByEventId(event.getId());
-            List<Certificate> externalCertificates = externalCertificateStore.load(event.getId(), event);
-            processCertificates(event, storedCertificates, externalCertificates);
+            processCertificates(event, certificateService.findByEventId(event.getId()));
         } finally {
             lockService.release(event.getId());
         }
     }
 
-    private void processCertificates(Event event, List<Certificate> storedCertificates,
-                                     List<Certificate> externalCertificates) {
+    private void processCertificates(Event event, List<Certificate> certificates) {
         if (isBlank(fromEmail) || isBlank(mailPassword)) {
             log.error(ErrorConstants.MAIL_CREDENTIALS_MISSING);
             return;
         }
 
-        int total = storedCertificates.size() + externalCertificates.size();
-        Duration timeLimit = timeLimitFor(total);
+        Duration timeLimit = timeLimitFor(certificates.size());
         LocalDateTime deadline = LocalDateTime.now(clock).plus(timeLimit);
         log.info("Starting Gmail SMTP mass mail job for event: {} ({} certificate(s), time limit {})",
-                event.getTitle(), total, timeLimit);
+                event.getTitle(), certificates.size(), timeLimit);
 
         int sent = 0;
         int failed = 0;
         int skipped = 0;
         int notAttempted = 0;
         int attempted = 0;
-        boolean budgetExhausted = false;
-        List<Certificate> externalRemaining = new ArrayList<>();
 
-        // Registered recipients are tracked in the database, so their progress
-        // survives a restart.
-        for (int i = 0; i < storedCertificates.size(); i++) {
-            Certificate certificate = storedCertificates.get(i);
+        for (int i = 0; i < certificates.size(); i++) {
+            Certificate certificate = certificates.get(i);
 
             // Re-check the persisted state: the passed-in list may be stale if
             // a previous job was taken over after a crash.
@@ -142,9 +124,7 @@ public class MassMailWorker {
             // Stop before starting another send once the job budget is used up.
             // The rest stay PENDING, so a later run picks them up again.
             if (LocalDateTime.now(clock).isAfter(deadline)) {
-                notAttempted = countUnsent(storedCertificates, i) + externalCertificates.size();
-                externalRemaining.addAll(externalCertificates);
-                budgetExhausted = true;
+                notAttempted = countUnsent(certificates, i);
                 log.warn("Mass mail time limit of {} reached for event '{}': {} certificate(s) were not attempted "
                         + "and remain queued for a later run", timeLimit, event.getTitle(), notAttempted);
                 break;
@@ -172,41 +152,6 @@ public class MassMailWorker {
             }
         }
 
-        // External recipients have no database row: the CSV is their only
-        // state. Recipients that fail (or are not attempted) are written back
-        // so the next run can pick them up; when none are left the file is
-        // removed.
-        if (!budgetExhausted) {
-            for (int i = 0; i < externalCertificates.size(); i++) {
-                Certificate certificate = externalCertificates.get(i);
-
-                if (LocalDateTime.now(clock).isAfter(deadline)) {
-                    notAttempted += externalCertificates.size() - i;
-                    externalRemaining.addAll(externalCertificates.subList(i, externalCertificates.size()));
-                    log.warn("Mass mail time limit of {} reached for event '{}' while sending external recipients: "
-                            + "{} certificate(s) remain queued", timeLimit, event.getTitle(),
-                            externalCertificates.size() - i);
-                    break;
-                }
-
-                refreshLockIfNeeded(event, attempted++);
-
-                try {
-                    send(certificate, event);
-                    sent++;
-                } catch (Exception e) {
-                    failed++;
-                    externalRemaining.add(certificate);
-                    log.error("Failed to send external certificate mail for: {}",
-                            certificate.getRecipientEmail(), e);
-                }
-            }
-        }
-
-        if (!externalCertificates.isEmpty()) {
-            persistExternalRemainder(event, externalRemaining);
-        }
-
         log.info("Mass mail job finished for event: {}. Sent: {}, failed: {}, skipped (already sent): {}, "
                         + "not attempted (time limit): {}",
                 event.getTitle(), sent, failed, skipped, notAttempted);
@@ -223,18 +168,6 @@ public class MassMailWorker {
         // a stale lock and taken over.
         if (attempted > 0 && attempted % LOCK_REFRESH_EVERY == 0) {
             lockService.refresh(event.getId());
-        }
-    }
-
-    private void persistExternalRemainder(Event event, List<Certificate> remaining) {
-        try {
-            if (remaining.isEmpty()) {
-                externalCertificateStore.delete(event.getId());
-            } else {
-                externalCertificateStore.save(event.getId(), remaining);
-            }
-        } catch (Exception e) {
-            log.error("Could not update the stored external certificate CSV for event {}", event.getId(), e);
         }
     }
 

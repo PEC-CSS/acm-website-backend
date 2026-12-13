@@ -21,5 +21,8 @@ public class LoggingInterceptor implements HandlerInterceptor {
     @Override
     public void afterCompletion(@NonNull HttpServletRequest request,@NonNull HttpServletResponse response,@NonNull Object handler,@Nullable Exception ex) throws Exception {
         logger.info("Sent response: {} {} with status {}", request.getMethod(), request.getRequestURI(), response.getStatus());
+        if (ex != null) {
+            logger.error("Request {} {} failed", request.getMethod(), request.getRequestURI(), ex);
+        }
     }
 }

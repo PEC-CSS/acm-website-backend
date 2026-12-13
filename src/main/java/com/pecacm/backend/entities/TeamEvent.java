@@ -22,4 +22,7 @@ public class TeamEvent extends Event {
 
     @Column(name = "team_size")
     private Integer teamSize;
+
+    @Column(name = "team_name")
+    private String teamName;
 }

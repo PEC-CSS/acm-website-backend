@@ -3,10 +3,9 @@ package com.pecacm.backend.services;
 import com.pecacm.backend.constants.ErrorConstants;
 import com.pecacm.backend.entities.Certificate;
 import com.pecacm.backend.entities.Event;
-import com.pecacm.backend.entities.User;
 import com.pecacm.backend.exception.AcmException;
+import com.pecacm.backend.exception.CertificateImportException;
 import com.pecacm.backend.exception.CertificateCsvUploadException;
-import com.pecacm.backend.repository.UserRepository;
 import com.pecacm.backend.util.CertificateCsvParserFactory;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -17,11 +16,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -30,8 +28,6 @@ public class CertificateCsvService {
     private final CertificateService certificateService;
     private final EventService eventService;
     private final MassMailLockService massMailLockService;
-    private final UserRepository userRepository;
-    private final ExternalCertificateStore externalCertificateStore;
 
     public ImportResult importCertificates(Integer eventId, MultipartFile file) {
         try {
@@ -53,57 +49,34 @@ public class CertificateCsvService {
             drafts.forEach(draft -> draft.setEvent(event));
 
             Map<String, Certificate> uniqueByEmail = new LinkedHashMap<>();
+            LinkedHashSet<String> duplicateEmails = new LinkedHashSet<>();
             for (Certificate draft : drafts) {
-                uniqueByEmail.putIfAbsent(normalize(draft.getRecipientEmail()), draft);
-            }
-
-            Set<String> registeredEmails = registeredEmails(uniqueByEmail.values().stream().toList());
-            List<Certificate> registered = new ArrayList<>();
-            List<Certificate> external = new ArrayList<>();
-            for (Certificate draft : uniqueByEmail.values()) {
-                if (registeredEmails.contains(normalize(draft.getRecipientEmail()))) {
-                    registered.add(draft);
-                } else {
-                    external.add(draft);
+                if (uniqueByEmail.putIfAbsent(normalize(draft.getRecipientEmail()), draft) != null) {
+                    duplicateEmails.add(draft.getRecipientEmail());
                 }
             }
 
-            List<Certificate> created = certificateService.replaceUnsentCertificates(event.getId(), registered);
-            if (external.isEmpty()) {
-                externalCertificateStore.delete(event.getId());
-            } else {
-                externalCertificateStore.save(event.getId(), external);
+            if (!duplicateEmails.isEmpty()) {
+                throw new CertificateImportException(
+                        ErrorConstants.CSV_DUPLICATE_EMAILS + String.join(", ", duplicateEmails), List.of());
             }
 
-            int skipped = drafts.size() - created.size() - external.size();
-            return new ImportResult(created, external.size(), skipped);
+            List<Certificate> created = certificateService.replaceUnsentCertificates(
+                    event.getId(), new ArrayList<>(uniqueByEmail.values()));
+            return new ImportResult(created, drafts.size() - created.size());
         } finally {
             massMailLockService.release(event.getId());
         }
-    }
-
-    private Set<String> registeredEmails(List<Certificate> drafts) {
-        List<String> emails = drafts.stream()
-                .map(Certificate::getRecipientEmail)
-                .toList();
-        if (emails.isEmpty()) {
-            return Set.of();
-        }
-
-        return userRepository.findAllByEmail(emails).stream()
-                .map(User::getEmail)
-                .map(CertificateCsvService::normalize)
-                .collect(Collectors.toSet());
     }
 
     private static String normalize(String email) {
         return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
-    public record ImportResult(List<Certificate> created, int external, int skipped) {
+    public record ImportResult(List<Certificate> created, int skipped) {
 
         public int total() {
-            return created.size() + external;
+            return created.size();
         }
     }
 }

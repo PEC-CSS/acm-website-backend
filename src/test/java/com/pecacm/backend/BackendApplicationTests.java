@@ -8,6 +8,8 @@ import org.springframework.boot.test.context.SpringBootTest;
         "spring.datasource.driver-class-name=org.sqlite.JDBC",
         "spring.jpa.database-platform=org.hibernate.community.dialect.SQLiteDialect",
         "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.mail.username=test@example.com",
+        "spring.mail.password=test-password",
         "spring.sql.init.mode=never"
 })
 class BackendApplicationTests {

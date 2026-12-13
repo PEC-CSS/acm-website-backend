@@ -22,13 +22,13 @@ import org.springframework.stereotype.Service;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.Inet6Address;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Duration;
 
 @Slf4j
@@ -139,12 +139,12 @@ public class TemplateGeneratorService {
     }
 
     private void setButtonImage(PdfButtonFormField button, ImageData imageData) throws IOException {
-        Path tempFile = Files.createTempFile("member-photo", ".png");
+        java.nio.file.Path tempFile = java.nio.file.Files.createTempFile("member-photo", ".png");
         try {
-            Files.write(tempFile, imageData.getData());
+            java.nio.file.Files.write(tempFile, imageData.getData());
             button.setImage(tempFile.toAbsolutePath().toString());
         } finally {
-            Files.deleteIfExists(tempFile);
+            java.nio.file.Files.deleteIfExists(tempFile);
         }
     }
 
@@ -158,27 +158,80 @@ public class TemplateGeneratorService {
         canvas.release();
     }
 
+    /**
+     * Photos are remote-only: arbitrary filesystem paths and plain HTTP are
+     * rejected so a certificate cannot read local files or leak internal
+     * network resources. Downloads are bounded to avoid unbounded memory use.
+     */
     private byte[] loadPhotoBytes(String photoUrl) throws IOException, InterruptedException {
-        if (photoUrl.startsWith("http://") || photoUrl.startsWith("https://")) {
-            HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(5))
-                    .followRedirects(HttpClient.Redirect.NORMAL)
-                    .build();
-            HttpRequest request = HttpRequest.newBuilder(URI.create(photoUrl))
-                    .timeout(Duration.ofSeconds(10))
-                    .GET()
-                    .build();
-            HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        URI uri;
+        try {
+            uri = URI.create(photoUrl);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(ErrorConstants.PHOTO_URL_NOT_PUBLIC_HTTPS);
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || !isPublicHost(uri.getHost())) {
+            throw new IOException(ErrorConstants.PHOTO_URL_NOT_PUBLIC_HTTPS);
+        }
+
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                // Never follow redirects: a public URL could redirect to an
+                // internal address and bypass the public-host check above.
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+        HttpRequest request = HttpRequest.newBuilder(uri)
+                .timeout(Duration.ofSeconds(10))
+                .GET()
+                .build();
+        HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        try (InputStream body = response.body()) {
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new IOException(ErrorConstants.PHOTO_DOWNLOAD_FAILED + response.statusCode());
             }
-            return response.body();
+            long declaredLength = response.headers().firstValueAsLong("Content-Length").orElse(-1);
+            if (declaredLength > Constants.PHOTO_MAX_BYTES) {
+                throw new IOException(ErrorConstants.PHOTO_TOO_LARGE);
+            }
+            return readLimited(body, Constants.PHOTO_MAX_BYTES);
         }
+    }
 
-        Path path = Paths.get(photoUrl);
-        if (!Files.exists(path)) {
-            throw new IOException(ErrorConstants.PHOTO_FILE_NOT_FOUND + photoUrl);
+    private byte[] readLimited(InputStream input, int maxBytes) throws IOException {
+        byte[] data = input.readNBytes(maxBytes + 1);
+        if (data.length > maxBytes) {
+            throw new IOException(ErrorConstants.PHOTO_TOO_LARGE);
         }
-        return Files.readAllBytes(path);
+        return data;
+    }
+
+    private boolean isPublicHost(String host) {
+        if (host == null || host.isBlank() || "localhost".equalsIgnoreCase(host)
+                || host.toLowerCase().endsWith(".localhost")) {
+            return false;
+        }
+        try {
+            for (InetAddress address : InetAddress.getAllByName(host)) {
+                if (!isPublicAddress(address)) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private boolean isPublicAddress(InetAddress address) {
+        if (address.isAnyLocalAddress() || address.isLoopbackAddress()
+                || address.isLinkLocalAddress() || address.isSiteLocalAddress()
+                || address.isMulticastAddress()) {
+            return false;
+        }
+        if (address instanceof Inet6Address) {
+            // Unique local addresses (fc00::/7) are not covered by isSiteLocalAddress.
+            return (address.getAddress()[0] & 0xFE) != 0xFC;
+        }
+        return true;
     }
 }

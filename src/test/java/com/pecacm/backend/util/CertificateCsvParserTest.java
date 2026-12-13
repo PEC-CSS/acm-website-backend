@@ -3,15 +3,14 @@ package com.pecacm.backend.util;
 import com.pecacm.backend.entities.Certificate;
 import com.pecacm.backend.entities.Event;
 import com.pecacm.backend.entities.IndividualEvent;
-import com.pecacm.backend.entities.IndividualCertificate;
 import com.pecacm.backend.entities.TeamEvent;
+import com.pecacm.backend.entities.IndividualCertificate;
 import com.pecacm.backend.entities.TeamCertificate;
 import com.pecacm.backend.enums.CertificateType;
 import com.pecacm.backend.exception.CertificateImportException;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -137,34 +136,6 @@ class CertificateCsvParserTest {
     void rejectsEmptyCsv() {
         assertThrows(CertificateImportException.class,
                 () -> parse("Name,Email\n", false, null));
-    }
-
-    @Test
-    void storedFormatRoundTripsTeamNameAndIssueDate() throws Exception {
-        List<Certificate> original = List.of(TeamCertificate.builder()
-                .recipientName("Ada Lovelace")
-                .recipientEmail("ada@example.com")
-                .certificateType(CertificateType.WINNER_1ST)
-                .teamName("Byte Benders")
-                .photoUrl("https://example.com/ada.png")
-                .issueDate("2026-01-02")
-                .build());
-
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        CertificateCsvParser.writeStored(original, out);
-
-        List<Certificate> restored = CertificateCsvParser.parseStored(
-                new ByteArrayInputStream(out.toByteArray()));
-
-        assertEquals(1, restored.size());
-        Certificate certificate = restored.get(0);
-        assertEquals("Ada Lovelace", certificate.getRecipientName());
-        assertEquals("ada@example.com", certificate.getRecipientEmail());
-        assertEquals(CertificateType.WINNER_1ST, certificate.getCertificateType());
-        assertEquals("Byte Benders", ((TeamCertificate) certificate).getTeamName());
-        assertEquals("https://example.com/ada.png", certificate.getPhotoUrl());
-        assertEquals("2026-01-02", certificate.getIssueDate());
-        assertNull(certificate.getEvent());
     }
 
     private List<Certificate> parse(String csv, boolean teamEvent, Integer teamSize) {

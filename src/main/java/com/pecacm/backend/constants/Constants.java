@@ -29,7 +29,8 @@ public class Constants {
     public static final String CERTIFICATE_DEFAULT_ATTACHMENT_NAME = "event";
 
     public static final String CERTIFICATE_IMPORT_SUCCESS = "Queued %d certificate(s).";
-    public static final String CERTIFICATE_IMPORT_SKIPPED = " Skipped %d duplicate or already-sent recipient(s).";
+    public static final String CERTIFICATE_IMPORT_SKIPPED = " Skipped %d already-sent recipient(s).";
+    public static final String CERTIFICATE_SYNC_SUCCESS = "Synced %d new certificate(s) from %d registered participant(s).";
     public static final String MASS_MAIL_STARTED = "Mass mail job started for %d recipients.";
     public static final String MASS_MAIL_RETRY_STARTED = "Retry job started for failed certificates of event %d.";
     public static final int CERTIFICATE_SEND_ERROR_MAX_LENGTH = 1000;
@@ -41,16 +42,17 @@ public class Constants {
 
     /* Certificate template uploads */
     public static final String TEMPLATE_NAME_PREFIX = "Template for ";
+    public static final int TEMPLATE_MAX_BYTES = 10 * 1024 * 1024;
 
-    /* External (non-registered) recipients are staged as CSV until mailed */
-    public static final String CERTIFICATE_IMPORT_EXTERNAL = " %d external recipient(s) stored in CSV until mailed.";
+    /* Certificate photos may only be fetched from public HTTPS URLs */
+    public static final int PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+    public static final String PHOTO_URL_PATTERN = "^https://.+$";
 
     /* Paging defaults */
     public static final int EVENTS_DEFAULT_PAGE_SIZE = 20;
 
     /* CSV parsing */
     public static final String CSV_MULTI_VALUE_DELIMITER = ";";
-    public static final String EMAIL_REGEX = "^[^@\\s]+@[^@\\s]+$";
     public static final String CSV_HEADER_NAME = "name";
     public static final String CSV_HEADER_TEAM_NAME = "team name";
     public static final String CSV_HEADER_TEAM = "team";

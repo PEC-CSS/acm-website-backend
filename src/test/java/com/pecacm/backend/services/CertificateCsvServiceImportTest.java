@@ -1,13 +1,10 @@
 package com.pecacm.backend.services;
 
 import com.pecacm.backend.entities.Certificate;
-import com.pecacm.backend.entities.IndividualCertificate;
 import com.pecacm.backend.entities.Event;
-import com.pecacm.backend.entities.IndividualEvent;
-import com.pecacm.backend.entities.User;
 import com.pecacm.backend.exception.AcmException;
 import com.pecacm.backend.exception.CertificateCsvUploadException;
-import com.pecacm.backend.repository.UserRepository;
+import com.pecacm.backend.exception.CertificateImportException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +21,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -44,22 +42,39 @@ class CertificateCsvServiceImportTest {
     @Mock
     private MassMailLockService massMailLockService;
 
-    @Mock
-    private UserRepository userRepository;
-
-    @Mock
-    private ExternalCertificateStore externalCertificateStore;
-
     private CertificateCsvService service;
 
     @BeforeEach
     void setUp() {
-        service = new CertificateCsvService(
-                certificateService, eventService, massMailLockService, userRepository, externalCertificateStore);
+        service = new CertificateCsvService(certificateService, eventService, massMailLockService);
     }
 
     @Test
-    void stagesUnknownRecipientsAsCsvAndDeduplicatesRows() {
+    void storesEveryRecipientAsACertificateRow() {
+        Event event = event();
+        String csv = "Name,Email\n"
+                + "Ada Lovelace,ada@example.com\n"
+                + "External Person,external@example.com\n";
+
+        when(massMailLockService.tryAcquire(1)).thenReturn(true);
+        when(certificateService.replaceUnsentCertificates(eq(1), anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+        CertificateCsvService.ImportResult result = service.importCertificates(event, stream(csv));
+
+        assertEquals(2, result.created().size());
+        assertEquals(0, result.skipped());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Certificate>> stored = ArgumentCaptor.forClass(List.class);
+        verify(certificateService).replaceUnsentCertificates(eq(1), stored.capture());
+        assertEquals(List.of("ada@example.com", "external@example.com"),
+                stored.getValue().stream().map(Certificate::getRecipientEmail).toList());
+        verify(massMailLockService).release(1);
+    }
+
+    @Test
+    void rejectsDuplicateRecipientEmails() {
         Event event = event();
         String csv = "Name,Email\n"
                 + "Ada Lovelace,ada@example.com\n"
@@ -67,76 +82,27 @@ class CertificateCsvServiceImportTest {
                 + "Ada Again,ada@example.com\n";
 
         when(massMailLockService.tryAcquire(1)).thenReturn(true);
-        when(userRepository.findAllByEmail(anyList())).thenReturn(List.of());
+
+        CertificateImportException exception = assertThrows(CertificateImportException.class,
+                () -> service.importCertificates(event, stream(csv)));
+
+        assertTrue(exception.getMessage().contains("ada@example.com"));
+        verify(certificateService, never()).replaceUnsentCertificates(eq(1), anyList());
+        verify(massMailLockService).release(1);
+    }
+
+    @Test
+    void skipsRecipientsThatWereAlreadySent() {
+        Event event = event();
+        String csv = "Name,Email\nAda,ada@example.com\n";
+
+        when(massMailLockService.tryAcquire(1)).thenReturn(true);
         when(certificateService.replaceUnsentCertificates(eq(1), anyList())).thenReturn(List.of());
 
         CertificateCsvService.ImportResult result = service.importCertificates(event, stream(csv));
 
         assertEquals(0, result.created().size());
-        assertEquals(2, result.external());
         assertEquals(1, result.skipped());
-        assertEquals(2, result.total());
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<Certificate>> external = ArgumentCaptor.forClass(List.class);
-        verify(externalCertificateStore).save(eq(1), external.capture());
-        assertEquals(List.of("ada@example.com", "alan@example.com"),
-                external.getValue().stream().map(Certificate::getRecipientEmail).toList());
-        verify(massMailLockService).release(1);
-    }
-
-    @Test
-    void storesRegisteredUsersInTheDatabaseAndEveryoneElseInCsv() {
-        Event event = event();
-        String csv = "Name,Email\n"
-                + "Ada Lovelace,ada@example.com\n"
-                + "External Person,external@example.com\n";
-
-        Certificate registeredDraft = IndividualCertificate.builder()
-                .recipientEmail("ada@example.com")
-                .event(event)
-                .build();
-
-        when(massMailLockService.tryAcquire(1)).thenReturn(true);
-        when(userRepository.findAllByEmail(anyList()))
-                .thenReturn(List.of(User.builder().email("ada@example.com").build()));
-        when(certificateService.replaceUnsentCertificates(eq(1), anyList()))
-                .thenReturn(List.of(registeredDraft));
-
-        CertificateCsvService.ImportResult result = service.importCertificates(event, stream(csv));
-
-        assertEquals(1, result.created().size());
-        assertEquals(1, result.external());
-        assertEquals(0, result.skipped());
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<Certificate>> stored = ArgumentCaptor.forClass(List.class);
-        verify(certificateService).replaceUnsentCertificates(eq(1), stored.capture());
-        assertEquals(List.of("ada@example.com"),
-                stored.getValue().stream().map(Certificate::getRecipientEmail).toList());
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<Certificate>> external = ArgumentCaptor.forClass(List.class);
-        verify(externalCertificateStore).save(eq(1), external.capture());
-        assertEquals(List.of("external@example.com"),
-                external.getValue().stream().map(Certificate::getRecipientEmail).toList());
-    }
-
-    @Test
-    void removesStoredCsvWhenTheNewUploadHasNoExternalRecipients() {
-        Event event = event();
-        String csv = "Name,Email\nAda,ada@example.com\n";
-
-        when(massMailLockService.tryAcquire(1)).thenReturn(true);
-        when(userRepository.findAllByEmail(anyList()))
-                .thenReturn(List.of(User.builder().email("ada@example.com").build()));
-        when(certificateService.replaceUnsentCertificates(eq(1), anyList()))
-                .thenReturn(List.of(IndividualCertificate.builder().recipientEmail("ada@example.com").build()));
-
-        service.importCertificates(event, stream(csv));
-
-        verify(externalCertificateStore).delete(1);
-        verify(externalCertificateStore, never()).save(eq(1), anyList());
     }
 
     @Test
@@ -148,7 +114,7 @@ class CertificateCsvServiceImportTest {
         assertThrows(AcmException.class,
                 () -> service.importCertificates(event, stream("Name,Email\nAda,ada@example.com\n")));
 
-        verifyNoInteractions(certificateService, userRepository, externalCertificateStore);
+        verifyNoInteractions(certificateService);
         verify(massMailLockService, never()).release(any());
     }
 
@@ -177,6 +143,6 @@ class CertificateCsvServiceImportTest {
     }
 
     private Event event() {
-        return IndividualEvent.builder().id(1).title("Ideathon").build();
+        return Event.builder().id(1).title("Ideathon").build();
     }
 }

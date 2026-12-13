@@ -1,15 +1,15 @@
 -- Seed data for local development (demo certificate events)
 
-INSERT INTO events (id, event_type, title, branch, description, start_date, end_date, ended, related_link, venue, mailing, mailing_started_at)
-VALUES (1, 'INDIVIDUAL', 'Demo Individual Certificate Event', 'DEVELOPMENT', 'Certificate demo for a single participant', '2026-12-08 10:00:00', '2026-12-09 10:00:00', false, '', 'Auditorium', false, NULL)
+INSERT INTO events (id, title, branch, description, start_date, end_date, ended, related_link, venue, event_type, mailing, mailing_started_at)
+VALUES (1, 'Demo Individual Certificate Event', 'DEVELOPMENT', 'Certificate demo for a single participant', '2026-12-08 10:00:00', '2026-12-09 10:00:00', false, '', 'Auditorium', 'INDIVIDUAL', false, NULL)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO individual_events (id)
 VALUES (1)
 ON CONFLICT DO NOTHING;
 
-INSERT INTO events (id, event_type, title, branch, description, start_date, end_date, ended, related_link, venue, mailing, mailing_started_at)
-VALUES (2, 'TEAM', 'Demo Team Certificate Event', 'DEVELOPMENT', 'Certificate demo for a team', '2026-12-08 10:00:00', '2026-12-09 10:00:00', false, '', 'Auditorium', false, NULL)
+INSERT INTO events (id, title, branch, description, start_date, end_date, ended, related_link, venue, event_type, mailing, mailing_started_at)
+VALUES (2, 'Demo Team Certificate Event', 'DEVELOPMENT', 'Certificate demo for a team', '2026-12-08 10:00:00', '2026-12-09 10:00:00', false, '', 'Auditorium', 'TEAM', false, NULL)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO team_events (id, team_size)

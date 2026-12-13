@@ -92,14 +92,19 @@ public class CertificateController {
         return ResponseEntity.ok(String.format(Constants.MASS_MAIL_STARTED, queued));
     }
 
+    @PostMapping("/sync/{eventId}")
+    public ResponseEntity<String> syncRegisteredParticipants(@PathVariable Integer eventId) {
+        CertificateService.ParticipantSyncResult result =
+                certificateService.createCertificatesForParticipants(eventId);
+        return ResponseEntity.ok(String.format(
+                Constants.CERTIFICATE_SYNC_SUCCESS, result.created().size(), result.participants()));
+    }
+
     @PostMapping("/upload-csv/{eventId}")
     public ResponseEntity<String> uploadCsv(@PathVariable Integer eventId, @RequestParam("file") MultipartFile file) {
         CertificateCsvService.ImportResult result = certificateCsvService.importCertificates(eventId, file);
 
         String message = String.format(Constants.CERTIFICATE_IMPORT_SUCCESS, result.total());
-        if (result.external() > 0) {
-            message += String.format(Constants.CERTIFICATE_IMPORT_EXTERNAL, result.external());
-        }
         if (result.skipped() > 0) {
             message += String.format(Constants.CERTIFICATE_IMPORT_SKIPPED, result.skipped());
         }

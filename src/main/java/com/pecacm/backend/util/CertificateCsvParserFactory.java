@@ -3,7 +3,6 @@ package com.pecacm.backend.util;
 import java.io.InputStream;
 
 import com.pecacm.backend.entities.Event;
-import com.pecacm.backend.entities.TeamEvent;
 
 public final class CertificateCsvParserFactory {
 
@@ -11,8 +10,12 @@ public final class CertificateCsvParserFactory {
     }
 
     public static CertificateCsvParser create(InputStream csvStream, Event event) {
-        if (event instanceof TeamEvent teamEvent) {
-            return new TeamCertificateCsvParser(csvStream, teamEvent.getTeamSize());
+        return create(csvStream, event.isTeamEvent(), event.getTeamSize());
+    }
+
+    public static CertificateCsvParser create(InputStream csvStream, boolean teamEvent, Integer teamSize) {
+        if (teamEvent) {
+            return new TeamCertificateCsvParser(csvStream, teamSize);
         }
         return new IndividualCertificateCsvParser(csvStream);
     }

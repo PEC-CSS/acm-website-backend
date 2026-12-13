@@ -18,6 +18,7 @@ import java.util.Optional;
 public interface CertificateRepository extends JpaRepository<Certificate, Long> {
         Optional<Certificate> findById(Long id);
         boolean existsByRecipientEmailAndEventId(String email, Integer eventId);
+        boolean existsByEventId(Integer eventId);
 
         long deleteByEventIdAndSendStatusIn(Integer eventId, Collection<CertificateSendStatus> sendStatuses);
 
