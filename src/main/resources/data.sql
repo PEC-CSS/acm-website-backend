@@ -17,19 +17,19 @@ VALUES (2, 2)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO users (id, name, email, password, batch, branch, display_picture, student_id, verified, designation, xp_total, is_passout)
-VALUES (1, 'Ayush Alok Dubey', 'ayushalokdubey@gmail.com', '$2a$10$flz6mYi4mo1RCw4YgheMRO5T90yNPQujsDaZ.6pCM2W4Il2uX9REm', 2024, 'CSE', NULL, 24009001, true, 'Member', 0, false)
+VALUES (1, 'Demo Member One', 'member1@example.test', '$2a$10$flz6mYi4mo1RCw4YgheMRO5T90yNPQujsDaZ.6pCM2W4Il2uX9REm', 2024, 'CSE', NULL, 24009001, true, 'Member', 0, false)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO users (id, name, email, password, batch, branch, display_picture, student_id, verified, designation, xp_total, is_passout)
-VALUES (2, 'Ayush Dubey', 'ayushdubey.bt24cse@pec.edu.in', '$2a$10$flz6mYi4mo1RCw4YgheMRO5T90yNPQujsDaZ.6pCM2W4Il2uX9REm', 2024, 'CSE', NULL, 24009002, true, 'Core', 0, false)
+VALUES (2, 'Demo Member Two', 'member2@example.test', '$2a$10$flz6mYi4mo1RCw4YgheMRO5T90yNPQujsDaZ.6pCM2W4Il2uX9REm', 2024, 'CSE', NULL, 24009002, true, 'Core', 0, false)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO users (id, name, email, password, batch, branch, display_picture, student_id, verified, designation, xp_total, is_passout)
-VALUES (3, 'IITM Student', '24f2004275@ds.study.iitm.ac.in', '$2a$10$flz6mYi4mo1RCw4YgheMRO5T90yNPQujsDaZ.6pCM2W4Il2uX9REm', 2024, 'CSE', NULL, 24009003, true, 'ImplementationBody', 0, false)
+VALUES (3, 'Demo Member Three', 'member3@example.test', '$2a$10$flz6mYi4mo1RCw4YgheMRO5T90yNPQujsDaZ.6pCM2W4Il2uX9REm', 2024, 'CSE', NULL, 24009003, true, 'ImplementationBody', 0, false)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO users (id, name, email, password, batch, branch, display_picture, student_id, verified, designation, xp_total, is_passout)
-VALUES (4, 'Dummy Ayush', 'dummyayush2006@gmail.com', '$2a$10$flz6mYi4mo1RCw4YgheMRO5T90yNPQujsDaZ.6pCM2W4Il2uX9REm', 2024, 'CSE', NULL, 24009004, true, 'ExecutiveBody', 0, false)
+VALUES (4, 'Demo Member Four', 'member4@example.test', '$2a$10$flz6mYi4mo1RCw4YgheMRO5T90yNPQujsDaZ.6pCM2W4Il2uX9REm', 2024, 'CSE', NULL, 24009004, true, 'ExecutiveBody', 0, false)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO transactions (id, user_id, event_id, role, date, xp_awarded)
@@ -65,17 +65,17 @@ VALUES (8, 4, 2, 'PARTICIPANT', '2026-12-08 10:05:00', 0)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO certificates (id, recipient_name, recipient_email, certificate_url, event_id, issue_date, certificate_type, team_name, photo_url, send_status, send_error, last_attempt_at, certificate_kind)
-VALUES (1, 'Ayush Alok Dubey', 'ayushalokdubey@gmail.com', NULL, 2, '2026-12-09', 'PARTICIPATION', 'Team Alpha', NULL, 'PENDING', NULL, NULL, 'TEAM')
+VALUES (1, 'Demo Member One', 'member1@example.test', NULL, 2, '2026-12-09', 'PARTICIPATION', 'Team Alpha', NULL, 'PENDING', NULL, NULL, 'TEAM')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO certificates (id, recipient_name, recipient_email, certificate_url, event_id, issue_date, certificate_type, team_name, photo_url, send_status, send_error, last_attempt_at, certificate_kind)
-VALUES (2, 'Ayush Dubey', 'ayushdubey.bt24cse@pec.edu.in', NULL, 2, '2026-12-09', 'PARTICIPATION', 'Team Alpha', NULL, 'PENDING', NULL, NULL, 'TEAM')
+VALUES (2, 'Demo Member Two', 'member2@example.test', NULL, 2, '2026-12-09', 'PARTICIPATION', 'Team Alpha', NULL, 'PENDING', NULL, NULL, 'TEAM')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO certificates (id, recipient_name, recipient_email, certificate_url, event_id, issue_date, certificate_type, team_name, photo_url, send_status, send_error, last_attempt_at, certificate_kind)
-VALUES (3, 'IITM Student', '24f2004275@ds.study.iitm.ac.in', NULL, 2, '2026-12-09', 'PARTICIPATION', 'Team Beta', NULL, 'PENDING', NULL, NULL, 'TEAM')
+VALUES (3, 'Demo Member Three', 'member3@example.test', NULL, 2, '2026-12-09', 'PARTICIPATION', 'Team Beta', NULL, 'PENDING', NULL, NULL, 'TEAM')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO certificates (id, recipient_name, recipient_email, certificate_url, event_id, issue_date, certificate_type, team_name, photo_url, send_status, send_error, last_attempt_at, certificate_kind)
-VALUES (4, 'Dummy Ayush', 'dummyayush2006@gmail.com', NULL, 2, '2026-12-09', 'PARTICIPATION', 'Team Beta', NULL, 'PENDING', NULL, NULL, 'TEAM')
+VALUES (4, 'Demo Member Four', 'member4@example.test', NULL, 2, '2026-12-09', 'PARTICIPATION', 'Team Beta', NULL, 'PENDING', NULL, NULL, 'TEAM')
 ON CONFLICT DO NOTHING;

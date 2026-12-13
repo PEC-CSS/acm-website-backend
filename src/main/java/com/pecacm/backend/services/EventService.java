@@ -103,6 +103,10 @@ public class EventService {
                 .orElseThrow(() -> new AcmException("Event doesn't not exist with id :" + eventId, HttpStatus.NOT_FOUND));
     }
 
+    public Event getSingleEvent(Integer eventId) {
+        return findById(eventId);
+    }
+
     @Transactional
     public List<EventResponse> getEventsByBranch(Branch branch, Integer offset, Integer pageSize) {
         return toResponses(eventRepository.findByBranch(branch,PageRequest.of(offset,pageSize)));
@@ -170,6 +174,10 @@ public class EventService {
                 case PARTICIPANT -> new EventAttendeesResponse(new ArrayList<>(), new ArrayList<>(), attendees);
             };
         }
+    }
+
+    public EventAttendeesResponse getEventUsersByRole(Integer eventId, EventRole eventRole, PageRequest pageRequest) {
+        return findEventUsersByRole(eventId, eventRole, pageRequest);
     }
 
     @Transactional

@@ -65,10 +65,6 @@ spring:
           timeout: 10000
           writetimeout: 10000
 
-  gmail-api:
-    refresh-token: ${GMAIL_REFRESH_TOKEN}
-    user-email: ${GMAIL_USER_EMAIL}
-
 cloudinary:
   # cloudinary://<api_key>:<api_secret>@<cloud_name>
   url: ${CLOUDINARY_URL:}
@@ -92,7 +88,6 @@ verify:
     frontend: https://pecacm.in/
   reset:
     path: forgot-password/change-password
-<<<<<<< HEAD
 logging:
   file:
     name: /pecacm/logs/backend.log
